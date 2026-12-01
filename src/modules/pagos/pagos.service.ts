@@ -48,14 +48,14 @@ export class PagosService {
 
         const hasEvidence = Boolean(evidenceBuffer && evidenceBuffer.length > 0);
 
-        // Validación basada en tablas (Table-Driven) en O(1)
-        const rule = validatePaymentByRules(
-          body?.method,
-          amountCents,
-          body?.reference,
-          hasEvidence,
-          isMethodActive,
-        );
+        // Validación basada en tablas (Table-Driven) + Parameter Object (Semana 12)
+        const rule = validatePaymentByRules({
+          metodo: body?.method,
+          montoCentavos: amountCents,
+          referencia: body?.reference,
+          tieneEvidencia: hasEvidence,
+          metodoActivo: isMethodActive,
+        });
 
         let reference: string | null = null;
         if (body?.reference !== undefined && body.reference !== null && String(body.reference).trim() !== '') {

@@ -39,18 +39,7 @@ export class ComprobantesService {
               [existing[0].id],
             );
             await em.query(`DELETE FROM receipt_jobs WHERE receipt_id = $1`, [existing[0].id]);
-            await em.getRepository(ReceiptJob).insert({
-              receiptId: existing[0].id,
-              status: 'PENDING',
-              attempts: 0,
-              nextAttemptAt: new Date(),
-              leaseOwner: null,
-              leaseExpiresAt: null,
-              correlationId: correlationId(),
-              lastError: null,
-              createdAt: new Date(),
-              updatedAt: new Date(),
-            });
+            await this.encolarTrabajoOcr(em, existing[0].id);
             return { id: existing[0].id, status: 'PROCESANDO' as const, existing: false };
           }
           return { id: existing[0].id, status: existing[0].status, existing: true };
@@ -73,18 +62,7 @@ export class ComprobantesService {
             updatedAt: new Date(),
           }),
         );
-        await em.getRepository(ReceiptJob).insert({
-          receiptId: saved.id,
-          status: 'PENDING',
-          attempts: 0,
-          nextAttemptAt: new Date(),
-          leaseOwner: null,
-          leaseExpiresAt: null,
-          correlationId: correlationId(),
-          lastError: null,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        });
+        await this.encolarTrabajoOcr(em, saved.id);
         await audit(em, {
           userId,
           operation: 'receipt.upload',
@@ -296,18 +274,7 @@ export class ComprobantesService {
       );
       if (updated.length === 0) throw conflict('solo se puede reintentar un comprobante FALLIDO');
       try {
-        await em.getRepository(ReceiptJob).insert({
-          receiptId,
-          status: 'PENDING',
-          attempts: 0,
-          nextAttemptAt: new Date(),
-          leaseOwner: null,
-          leaseExpiresAt: null,
-          correlationId: correlationId(),
-          lastError: null,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        });
+        await this.encolarTrabajoOcr(em, receiptId);
       } catch (e) {
         if (e && typeof e === 'object' && (e as { code?: string }).code === '23505') {
           throw conflict('ya existe una tarea de procesamiento activa para este comprobante');
@@ -326,6 +293,28 @@ export class ComprobantesService {
   }
 
   // ---------- helpers ----------
+
+  /**
+   * Semana 12 · Extract Method
+   * Centraliza la creación de trabajos OCR (antes duplicado en 3 lugares).
+   */
+  private async encolarTrabajoOcr(
+    em: import('typeorm').EntityManager,
+    idComprobante: string,
+  ): Promise<void> {
+    await em.getRepository(ReceiptJob).insert({
+      receiptId: idComprobante,
+      status: 'PENDING',
+      attempts: 0,
+      nextAttemptAt: new Date(),
+      leaseOwner: null,
+      leaseExpiresAt: null,
+      correlationId: correlationId(),
+      lastError: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  }
 
   async loadReceipt(receiptId: string, userId: string): Promise<Receipt> {
     const rows = await this.dataSource.query(`SELECT * FROM receipts WHERE id = $1`, [receiptId]);

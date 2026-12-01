@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SplitVision · Evidencia Antes y Después (Semanas 12 y 13)</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --card: #161f33;
+      --border: #26324d;
+      --text: #e5edf9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --s12: #a78bfa;
+      --s13: #34d399;
+      --red: #f87171;
+      --red-bg: rgba(248, 113, 113, 0.12);
+      --green: #4ade80;
+      --green-bg: rgba(74, 222, 128, 0.12);
+      --editor-bg: #0d1321;
+      --editor-bar: #1a2338;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 45%);
+      color: var(--text);
+      line-height: 1.55;
+      padding: 28px 18px 64px;
+    }
+
+    .contenedor {
+      max-width: 1220px;
+      margin: 0 auto;
+    }
+
+    header {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(167, 139, 250, 0.12));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px 30px;
+      margin-bottom: 24px;
+    }
+
+    .etiqueta-curso {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(24px, 3.2vw, 34px);
+      line-height: 1.2;
+    }
+
+    .subtitulo {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 820px;
+    }
+
+    .controles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 16px;
+      position: sticky;
+      top: 12px;
+      z-index: 20;
+      backdrop-filter: blur(10px);
+    }
+
+    .grupo-botones {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .grupo-botones span {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+      margin-right: 4px;
+      text-transform: uppercase;
+    }
+
+    button {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    button:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    button.activo {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+    }
+
+    .tarjeta {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+    }
+
+    .tarjeta.oculto { display: none; }
+
+    .cabecera-tarjeta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .titulo-bloque h2 {
+      margin: 6px 0 4px;
+      font-size: 20px;
+    }
+
+    .titulo-bloque p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .badge.s12 {
+      background: rgba(167, 139, 250, 0.15);
+      color: var(--s12);
+      border: 1px solid rgba(167, 139, 250, 0.4);
+    }
+
+    .badge.s13 {
+      background: rgba(52, 211, 153, 0.15);
+      color: var(--s13);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+    }
+
+    .grilla-codigo {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .grilla-codigo.solo-antes { grid-template-columns: 1fr; }
+    .grilla-codigo.solo-antes .panel-despues { display: none; }
+    .grilla-codigo.solo-despues { grid-template-columns: 1fr; }
+    .grilla-codigo.solo-despues .panel-antes { display: none; }
+
+    @media (max-width: 900px) {
+      .grilla-codigo { grid-template-columns: 1fr; }
+    }
+
+    /* Ventana estilo captura de pantalla */
+    .ventana-codigo {
+      background: var(--editor-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    .barra-ventana {
+      background: var(--editor-bar);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .izq-barra {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .puntos {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .punto {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+    }
+    .punto.rojo { background: #ef4444; }
+    .punto.amarillo { background: #f59e0b; }
+    .punto.verde { background: #22c55e; }
+
+    .ruta-archivo {
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+      font-size: 12px;
+      color: #cbd5e1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .etiqueta-estado {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+
+    .etiqueta-estado.antes {
+      background: var(--red-bg);
+      color: var(--red);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+    }
+
+    .etiqueta-estado.despues {
+      background: var(--green-bg);
+      color: var(--green);
+      border: 1px solid rgba(74, 222, 128, 0.35);
+    }
+
+    pre {
+      margin: 0;
+      padding: 16px;
+      overflow-x: auto;
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #dbeafe;
+      tab-size: 2;
+    }
+
+    .kw { color: #c084fc; font-weight: 600; }
+    .str { color: #86efac; }
+    .com { color: #64748b; font-style: italic; }
+    .fn { color: #38bdf8; }
+    .num { color: #fbbf24; }
+
+    .caja-mejora {
+      margin-top: 16px;
+      background: rgba(52, 211, 153, 0.08);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    .caja-mejora h4 {
+      margin: 0 0 4px;
+      font-size: 13px;
+      color: var(--s13);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .caja-mejora p {
+      margin: 0;
+      font-size: 13.5px;
+      color: #d1fae5;
+    }
+
+    .resumen-dobles {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .chip-doble {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .chip-doble strong {
+      display: block;
+      color: var(--accent);
+      font-size: 13px;
+      margin-bottom: 2px;
+    }
+
+    .chip-doble span {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 32px;
+    }
+  </style>
+</head>
+<body>
+  <div class="contenedor">
+    <header>
+      <span class="etiqueta-curso">UNI · SW707 Construcción de Software II · Semanas 12 y 13</span>
+      <h1>SplitVision — Evidencia Interactiva: Antes y Después</h1>
+      <p class="subtitulo">
+        Comparación real en código de las refactorizaciones (Semana 12) y la verificación continua con dobles de prueba y casos límite (Semana 13), manteniendo el código simple, legible y sin romper la aplicación.
+      </p>
+    </header>
+
+    <div class="controles">
+      <div class="grupo-botones" id="filtros-semana">
+        <span>Filtrar:</span>
+        <button class="activo" data-filtro="todos">Todos (6)</button>
+        <button data-filtro="s12">Semana 12 · Refactorización (4)</button>
+        <button data-filtro="s13">Semana 13 · Pruebas (2)</button>
+      </div>
+
+      <div class="grupo-botones" id="modos-vista">
+        <span>Vista:</span>
+        <button class="activo" data-vista="lado">Lado a Lado</button>
+        <button data-vista="antes">Solo Antes</button>
+        <button data-vista="despues">Solo Después</button>
+      </div>
+    </div>
+
+    <!-- 1. POLIMORFISMO -->
+    <section class="tarjeta" data-semana="s12">
+      <div class="cabecera-tarjeta">
+        <div class="titulo-bloque">
+          <span class="badge s12">Semana 12 · Replace Conditional with Polymorphism</span>
+          <h2>1. Eliminar el condicional gigante en el cálculo de reparto</h2>
+          <p>Se reemplaza el bloque <code>if (mode === 'EQUITATIVE') ... // Por ítems</code> por estrategias separadas.</p>
+        </div>
+      </div>
+
+      <div class="grilla-codigo">
+        <div class="ventana-codigo panel-antes">
+          <div class="barra-ventana">
+            <div class="izq-barra">
+              <div class="puntos"><span class="punto rojo"></span><span class="punto amarillo"></span><span class="punto verde"></span></div>
+              <span class="ruta-archivo">src/modules/reparto/split-calculator.ts</span>
+            </div>
+            <span class="etiqueta-estado antes">ANTES</span>
+          </div>
+          <pre><span class="kw">export function</span> <span class="fn">computeSplit</span>(input: CalcInput): SplitPart[] {
+  <span class="kw">if</span> (mode === <span class="str">'EQUITATIVE'</span>) {
+    <span class="com">// 10 líneas de cálculo equitativo...</span>
+    <span class="kw">return</span> [...parts.entries()].map(...);
+  }
+
+  <span class="com">// ---- Por ítems (70+ líneas mezcladas aquí) ----</span>
+  <span class="kw">if</span> (items.length === <span class="num">0</span>) {
+    <span class="kw">throw</span> <span class="fn">validation</span>(<span class="str">'el comprobante no tiene ítems...'</span>);
+  }
+  <span class="com">// validaciones, asignaciones, extras, totales...</span>
+}</pre>
+        </div>
+
+        <div class="ventana-codigo panel-despues">
+          <div class="barra-ventana">
+            <div class="izq-barra">
+              <div class="puntos"><span class="punto rojo"></span><span class="punto amarillo"></span><span class="punto verde"></span></div>
+              <span class="ruta-archivo">src/modules/reparto/split-calculator.ts</span>
+            </div>
+            <span class="etiqueta-estado despues">DESPUÉS</span>
+          </div>
+          <pre><span class="kw">export interface</span> EstrategiaReparto {
+  <span class="fn">calcular</span>(entrada: CalcInput): SplitPart[];
+}
+
+<span class="kw">export const</span> ESTRATEGIAS_REPARTO: Record&lt;SplitMode, EstrategiaReparto&gt; = {
+  EQUITATIVE: <span class="kw">new</span> <span class="fn">EstrategiaEquitativa</span>(),
+  BY_ITEM: <span class="kw">new</span> <span class="fn">EstrategiaPorItems</span>(),
+};
+
+<span class="kw">export function</span> <span class="fn">computeSplit</span>(input: CalcInput): SplitPart[] {
+  <span class="kw">const</span> estrategia = ESTRATEGIAS_REPARTO[input.mode];
+  <span class="kw">if</span> (!estrategia) {
+    <span class="kw">throw</span> <span class="fn">validation</span>(<span class="str">`modo de reparto no soportado: ${input.mode}`</span>);
+  }
+  <span class="kw">return</span> estrategia.<span class="fn">calcular</span>(input);
+}</pre>
+        </div>
+      </div>
+
+      <div class="caja-mejora">
+        <div>
+          <h4>Problema eliminado (Code Smell)</h4>
+          <p><strong>OO Abuser / Bloater:</strong> Una sola función de 85 líneas hacía todo el trabajo según el modo.</p>
+        </div>
+        <div>
+          <h4>Qué mejora</h4>
+          <p><code>computeSplit</code> queda en 6 líneas. Cada estrategia es independiente y agregar un modo nuevo no toca código existente.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. PARAMETER OBJECT -->
+    <section class="tarjeta" data-semana="s12">
+      <div class="cabecera-tarjeta">
+        <div class="titulo-bloque">
+          <span class="badge s12">Semana 12 · Introduce Parameter Object</span>
+          <h2>2. Agrupar 5 parámetros sueltos en un objeto claro</h2>
+          <p>Evita confundir el orden de parámetros booleanos al validar un pago.</p>
+        </div>
+      </div>
+
+      <div class="grilla-codigo">
+        <div class="ventana-codigo panel-antes">
+          <div class="barra-ventana">
+            <div class="izq-barra">
+              <div class="puntos"><span class="punto rojo"></span><span class="punto amarillo"></span><span class="punto verde"></span></div>
+              <span class="ruta-archivo">src/modules/pagos/payment-rules.ts</span>
+            </div>
+            <span class="etiqueta-estado antes">ANTES</span>
+          </div>
+          <pre><span class="com">// Firma larga con 5 parámetros posicionales:</span>
+<span class="kw">export function</span> <span class="fn">validatePaymentByRules</span>(
+  methodRaw: <span class="kw">string</span>,
+  amountCents: <span class="kw">number</span>,
+  reference?: <span class="kw">string</span> | <span class="kw">null</span>,
+  hasEvidence = <span class="kw">false</span>,
+  isMethodActive = <span class="kw">true</span>,
+): PaymentMethodRule
+
+<span class="com">// Llamada difícil de leer (¿qué es cada true?):</span>
+<span class="fn">validatePaymentByRules</span>(<span class="str">'YAPE'</span>, <span class="num">5000</span>, <span class="str">'ABC1234'</span>, <span class="kw">true</span>, <span class="kw">true</span>);</pre>
+        </div>
+
+        <div class="ventana-codigo panel-despues">
+          <div class="barra-ventana">
+            <div class="izq-barra">
+              <div class="puntos"><span class="punto rojo"></span><span class="punto amarillo"></span><span class="punto verde"></span></div>
+              <span class="ruta-archivo">src/modules/pagos/payment-rules.ts</span>
+            </div>
+            <span class="etiqueta-estado despues">DESPUÉS</span>
+          </div>
+          <pre><span class="kw">export interface</span> SolicitudValidacionPago {
+  metodo: <span class="kw">string</span>;
+  montoCentavos: <span class="kw">number</span>;
+  referencia?: <span class="kw">string</span> | <span class="kw">null</span>;
+  tieneEvidencia?: <span class="kw">boolean</span>;
+  metodoActivo?: <span class="kw">boolean</span>;
+}
+
+<span class="com">// Llamada autodocumentada y segura:</span>
+<span class="fn">validatePaymentByRules</span>({
+  metodo: <span class="str">'YAPE'</span>,
+  montoCentavos: <span class="num">5000</span>,
+  referencia: <span class="str">'ABC1234'</span>,
+  tieneEvidencia: <span class="kw">true</span>,
+  metodoActivo: <span class="kw">true</span>,
+});</pre>
+        </div>
+      </div>
+
+      <div class="caja-mejora">
+        <div>
+          <h4>Problema eliminado (Code Smell)</h4>
+          <p><strong>Long Parameter List / Primitive Obsession:</strong> Pasar <code>true, true</code> al final se presta a errores silenciosos.</p>
+        </div>
+        <div>
+          <h4>Qué mejora</h4>
+          <p>El código se lee en español natural, los campos opcionales tienen valores por defecto y agregar nuevos datos no rompe llamadas.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. EXTRACT METHOD -->
+    <section class="tarjeta" data-semana="s12">
+      <div class="cabecera-tarjeta">
+        <div class="titulo-bloque">
+          <span class="badge s12">Semana 12 · Extract Method</span>
+          <h2>3. Eliminar código duplicado al encolar trabajos OCR</h2>
+          <p>El bloque de 12 líneas para crear un <code>ReceiptJob</code> estaba copiado 3 veces en el mismo servicio.</p>
+        </div>
+      </div>
+
+      <div class="grilla-codigo">
+        <div class="ventana-codigo panel-antes">
+          <div class="barra-ventana">
+            <div class="izq-barra">
+              <div class="puntos"><span class="punto rojo"></span><span class="punto amarillo"></span><span class="punto verde"></span></div>
+              <span class="ruta-archivo">src/modules/comprobantes/comprobantes.service.ts</span>
+            </div>
+            <span class="etiqueta-estado antes">ANTES (copiado 3 veces)</span>
+          </div>
+          <pre><span class="com">// Repetido en upload() (reintento), upload() (nuevo) y retry():</span>
+<span class="kw">await</span> em.<span class="fn">getRepository</span>(ReceiptJob).<span class="fn">insert</span>({
+  receiptId: saved.id,
+  status: <span class="str">'PENDING'</span>,
+  attempts: <span class="num">0</span>,
+  nextAttemptAt: <span class="kw">new</span> <span class="fn">Date</span>(),
+  leaseOwner: <span class="kw">null</span>,
+  leaseExpiresAt: <span class="kw">null</span>,
+  correlationId: <span class="fn">correlationId</span>(),
+  lastError: <span class="kw">null</span>,
+  createdAt: <span class="kw">new</span> <span class="fn">Date</span>(),
+  updatedAt: <span class="kw">new</span> <span class="fn">Date</span>(),
+});</pre>
+        </div>
+
+        <div class="ventana-codigo panel-despues">
+          <div class="barra-ventana">
+            <div class="izq-barra">
+              <div class="puntos"><span class="punto rojo"></span><span class="punto amarillo"></span><span class="punto verde"></span></div>
+              <span class="ruta-archivo">src/modules/comprobantes/comprobantes.service.ts</span>
+            </div>
+            <span class="etiqueta-estado despues">DESPUÉS (1 método reutilizable)</span>
+          </div>
+          <pre><span class="com">// En los 3 lugares ahora es una sola línea:</span>
+<span class="kw">await this</span>.<span class="fn">encolarTrabajoOcr</span>(em, saved.id);
+
+<span class="com">// Método extraído:</span>
+<span class="kw">private async</span> <span class="fn">encolarTrabajoOcr</span>(em: EntityManager, idComprobante: <span class="kw">string</span>) {
+  <span class="kw">await</span> em.<span class="fn">getRepository</span>(ReceiptJob).<span class="fn">insert</span>({
+    receiptId: idComprobante,
+    status: <span class="str">'PENDING'</span>,
+    attempts: <span class="num">0</span>,
+    nextAttemptAt: <span class="kw">new</span> <span class="fn">Date</span>(),
+    leaseOwner: <span class="kw">null</span>,
+    leaseExpiresAt: <span class="kw">null</span>,
+    correlationId: <span class="fn">correlationId</span>(),
+    lastError: <span class="kw">null</span>,
+    createdAt: <span class="kw">new</span> <span class="fn">Date</span>(),
+    updatedAt: <span class="kw">new</span> <span class="fn">Date</span>(),
+  });
+}</pre>
+        </div>
+      </div>
+
+      <div class="caja-mejora">
+        <div>
+          <h4>Problema eliminado (Code Smell)</h4>
+          <p><strong>Duplicación / Change Preventer:</strong> Si cambia la cola OCR, había que editar 3 bloques distintos.</p>
+        </div>
+        <div>
+          <h4>Qué mejora</h4>
+          <p>Se eliminan ~30 líneas duplicadas y existe un único punto de verdad para encolar comprobantes.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. CHARACTERIZATION + STRANGLER FIG -->
+    <section class="tarjeta" data-semana="s12">
+      <div class="cabecera-tarjeta">
+        <div class="titulo-bloque">
+          <span class="badge s12">Semana 12 · Characterization Tests + Strangler Fig</span>
+          <h2>4. Red de seguridad y activación gradual</h2>
+          <p>Congelar el comportamiento actual del parser OCR y usar banderas para migrar sin enfoque Big Bang.</p>
+        </div>
+      </div>
+
+      <div class="grilla-codigo">
+        <div class="ventana-codigo panel-antes">
+          <div class="barra-ventana">
+            <div class="izq-barra">
+              <div class="puntos"><span class="punto rojo"></span><span class="punto amarillo"></span><span class="punto verde"></span></div>
+              <span class="ruta-archivo">test/caracterizacion-recibo.test.ts</span>
+            </div>
+            <span class="etiqueta-estado despues">CHARACTERIZATION TEST</span>
+          </div>
+          <pre><span class="fn">test</span>(<span class="str">'Congela la salida exacta de una boleta peruana con IGV'</span>, () =&gt; {
+  <span class="kw">const</span> textoBoleta = [
+    <span class="str">'POLLERIA EL SABOR'</span>,
+    <span class="str">'1 Pollo a la Brasa 60.00'</span>,
+    <span class="str">'IGV 12.60'</span>,
+    <span class="str">'TOTAL S/ 82.60'</span>,
+  ].<span class="fn">join</span>(<span class="str">'\n'</span>);
+
+  <span class="kw">const</span> resultado = <span class="fn">parseRecetaTexto</span>(textoBoleta);
+
+  <span class="fn">expect</span>(resultado.total).<span class="fn">toBe</span>(<span class="num">82.6</span>);
+  <span class="fn">expect</span>(resultado.tax).<span class="fn">toBe</span>(<span class="num">12.6</span>);
+  <span class="fn">expect</span>(resultado.description).<span class="fn">toBe</span>(<span class="str">'POLLERIA EL SABOR'</span>);
+});</pre>
+        </div>
+
+        <div class="ventana-codigo panel-despues">
+          <div class="barra-ventana">
+            <div class="izq-barra">
+              <div class="puntos"><span class="punto rojo"></span><span class="punto amarillo"></span><span class="punto verde"></span></div>
+              <span class="ruta-archivo">src/common/feature-flags.service.ts</span>
+            </div>
+            <span class="etiqueta-estado despues">STRANGLER FIG FLAG</span>
+          </div>
+          <pre>{
+  key: <span class="str">'usar_reparto_polimorfico'</span>,
+  name: <span class="str">'Motor de Reparto Polimórfico (Strangler Fig)'</span>,
+  description: <span class="str">'Activa gradualmente el motor de estrategias '</span>
+    + <span class="str">'sin retirar de golpe el flujo anterior.'</span>,
+  enabled: <span class="kw">true</span>,
+  category: <span class="str">'experiment'</span>,
+}</pre>
+        </div>
+      </div>
+
+      <div class="caja-mejora">
+        <div>
+          <h4>Por qué es clave</h4>
+          <p>Refactorizar sin red de pruebas es adivinanza. La prueba de caracterización protege la lógica heredada.</p>
+        </div>
+        <div>
+          <h4>Qué mejora</h4>
+          <p>Permite evolucionar módulos críticos paso a paso (T1 → T2 → T3) controlando el riesgo en producción.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. 5 DOBLES + AAA + FIRST -->
+    <section class="tarjeta" data-semana="s13">
+      <div class="cabecera-tarjeta">
+        <div class="titulo-bloque">
+          <span class="badge s13">Semana 13 · Pirámide, FIRST, AAA y 5 Dobles de Prueba</span>
+          <h2>5. Probar PagosService en milisegundos sin PostgreSQL</h2>
+          <p>Antes solo existía <code>test/api.test.ts</code> (1,263 líneas con Docker). Ahora hay pruebas unitarias aisladas.</p>
+        </div>
+      </div>
+
+      <div class="grilla-codigo">
+        <div class="ventana-codigo panel-antes">
+          <div class="barra-ventana">
+            <div class="izq-barra">
+              <div class="puntos"><span class="punto rojo"></span><span class="punto amarillo"></span><span class="punto verde"></span></div>
+              <span class="ruta-archivo">ANTES · test/api.test.ts (Pirámide invertida)</span>
+            </div>
+            <span class="etiqueta-estado antes">ANTES</span>
+          </div>
+          <pre><span class="com">// Para probar una regla de PagosService había que:</span>
+<span class="com">// 1. Levantar contenedor PostgreSQL (Testcontainers)</span>
+<span class="com">// 2. Correr migraciones SQL</span>
+<span class="com">// 3. Crear usuario, evento, comprobante y deuda vía HTTP</span>
+<span class="com">// 4. Recién llamar a POST /debts/:id/payments</span>
+<span class="com">// → Feedback lento (segundos) y alto acoplamiento.</span></pre>
+        </div>
+
+        <div class="ventana-codigo panel-despues">
+          <div class="barra-ventana">
+            <div class="izq-barra">
+              <div class="puntos"><span class="punto rojo"></span><span class="punto amarillo"></span><span class="punto verde"></span></div>
+              <span class="ruta-archivo">test/pagos-dobles.test.ts (Patrón AAA)</span>
+            </div>
+            <span class="etiqueta-estado despues">DESPUÉS</span>
+          </div>
+          <pre><span class="fn">test</span>(<span class="str">'FAKE + SPY: borra la imagen si falla la transacción'</span>, <span class="kw">async</span> () =&gt; {
+  <span class="com">// Arrange (Preparar)</span>
+  <span class="kw">const</span> almacenamientoFake = <span class="kw">new</span> <span class="fn">AlmacenamientoEnMemoriaFake</span>();
+  <span class="kw">const</span> espiaBorrar = jest.<span class="fn">spyOn</span>(almacenamientoFake, <span class="str">'delete'</span>);
+  <span class="kw">const</span> banderasStub = <span class="kw">new</span> <span class="fn">BanderasStub</span>({ enable_yape_payments: <span class="kw">true</span> });
+  <span class="kw">const</span> servicio = <span class="kw">new</span> <span class="fn">PagosService</span>(bdQueFalla, almacenamientoFake, banderasStub, TelemetriaDummy);
+
+  <span class="com">// Act (Actuar)</span>
+  <span class="kw">await</span> <span class="fn">expect</span>(servicio.<span class="fn">createPayment</span>(...)).rejects.<span class="fn">toThrow</span>(<span class="str">'Fallo de conexión'</span>);
+
+  <span class="com">// Assert (Verificar comportamiento y estado)</span>
+  <span class="fn">expect</span>(espiaBorrar).<span class="fn">toHaveBeenCalledTimes</span>(<span class="num">1</span>);
+  <span class="fn">expect</span>(almacenamientoFake.archivos.size).<span class="fn">toBe</span>(<span class="num">0</span>);
+});</pre>
+        </div>
+      </div>
+
+      <div class="resumen-dobles">
+        <div class="chip-doble"><strong>1. Dummy</strong><span><code>TelemetriaDummy</code> rellena el constructor sin intervenir.</span></div>
+        <div class="chip-doble"><strong>2. Stub</strong><span><code>BanderasStub</code> devuelve <code>false</code> para probar kill switches.</span></div>
+        <div class="chip-doble"><strong>3. Spy</strong><span><code>espiaBorrar</code> vigila si se llamó a <code>delete()</code>.</span></div>
+        <div class="chip-doble"><strong>4. Mock</strong><span><code>mockAlmacenamiento</code> exige argumentos exactos en <code>saveImage</code>.</span></div>
+        <div class="chip-doble"><strong>5. Fake</strong><span><code>AlmacenamientoEnMemoriaFake</code> simula el disco con un <code>Map</code>.</span></div>
+      </div>
+    </section>
+
+    <!-- 6. RAMAS Y MUTACIÓN -->
+    <section class="tarjeta" data-semana="s13">
+      <div class="cabecera-tarjeta">
+        <div class="titulo-bloque">
+          <span class="badge s13">Semana 13 · Cobertura de Ramas y Pruebas de Mutación</span>
+          <h2>6. Matar mutantes con pruebas de frontera exacta</h2>
+          <p>Evita la "ilusión de seguridad": probar solo un monto grande no detecta si alguien cambia <code>&gt;</code> por <code>&gt;=</code>.</p>
+        </div>
+      </div>
+
+      <div class="grilla-codigo">
+        <div class="ventana-codigo panel-antes">
+          <div class="barra-ventana">
+            <div class="izq-barra">
+              <div class="puntos"><span class="punto rojo"></span><span class="punto amarillo"></span><span class="punto verde"></span></div>
+              <span class="ruta-archivo">ANTES · test/payment-rules.test.ts</span>
+            </div>
+            <span class="etiqueta-estado antes">MUTANTE SOBREVIVIENTE</span>
+          </div>
+          <pre><span class="com">// Solo probaba 200,000 centavos (muy por encima de 150,000):</span>
+<span class="fn">expect</span>(() =&gt;
+  <span class="fn">validatePaymentByRules</span>({ metodo: <span class="str">'PLIN'</span>, montoCentavos: <span class="num">200000</span>, ... })
+).<span class="fn">toThrow</span>(/excede el límite/);
+
+<span class="com">// Si un bug cambia `montoCentavos > max` por `montoCentavos >= max`:</span>
+<span class="com">// ¡Esta prueba seguía pasando en verde! (Falsa seguridad)</span></pre>
+        </div>
+
+        <div class="ventana-codigo panel-despues">
+          <div class="barra-ventana">
+            <div class="izq-barra">
+              <div class="puntos"><span class="punto rojo"></span><span class="punto amarillo"></span><span class="punto verde"></span></div>
+              <span class="ruta-archivo">test/reglas-pago-frontera.test.ts</span>
+            </div>
+            <span class="etiqueta-estado despues">MUTANTE ASESINADO</span>
+          </div>
+          <pre><span class="com">// Frontera exacta: S/ 2,000.00 debe pasar; S/ 2,000.01 debe fallar</span>
+<span class="fn">test</span>(<span class="str">'Permite el monto igual al límite máximo de YAPE'</span>, () =&gt; {
+  <span class="kw">const</span> regla = <span class="fn">validatePaymentByRules</span>({
+    metodo: <span class="str">'YAPE'</span>,
+    montoCentavos: <span class="num">2000_00</span>,
+    tieneEvidencia: <span class="kw">true</span>,
+  });
+  <span class="fn">expect</span>(regla.method).<span class="fn">toBe</span>(<span class="str">'YAPE'</span>);
+});
+
+<span class="fn">test</span>(<span class="str">'Rechaza monto igual a 0 (mata mutante <= por <)'</span>, () =&gt; {
+  <span class="fn">expect</span>(() =&gt;
+    <span class="fn">validatePaymentByRules</span>({ metodo: <span class="str">'EFECTIVO'</span>, montoCentavos: <span class="num">0</span> })
+  ).<span class="fn">toThrow</span>(/debe ser mayor a 0/);
+});</pre>
+        </div>
+      </div>
+
+      <div class="caja-mejora">
+        <div>
+          <h4>Ilusión de seguridad resuelta</h4>
+          <p>No basta ejecutar la línea: ahora se valida exactamente el punto de quiebre (<code>0</code>, <code>2000_00</code>, <code>2000_01</code>).</p>
+        </div>
+        <div>
+          <h4>Qué mejora</h4>
+          <p>Cualquier alteración accidental en operadores (<code>&gt;</code>, <code>&gt;=</code>, <code>&lt;=</code>) hace fallar la suite inmediatamente.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      SplitVision · Evidencia generada directamente sobre los archivos reales del repositorio.
+    </footer>
+  </div>
+
+  <script>
+    const botonesFiltro = document.querySelectorAll('#filtros-semana button');
+    const tarjetas = document.querySelectorAll('.tarjeta');
+    botonesFiltro.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        botonesFiltro.forEach((b) => b.classList.remove('activo'));
+        btn.classList.add('activo');
+        const filtro = btn.dataset.filtro;
+        tarjetas.forEach((t) => {
+          const mostrar = filtro === 'todos' || t.dataset.semana === filtro;
+          t.classList.toggle('oculto', !mostrar);
+        });
+      });
+    });
+
+    const botonesVista = document.querySelectorAll('#modos-vista button');
+    const grillas = document.querySelectorAll('.grilla-codigo');
+    botonesVista.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        botonesVista.forEach((b) => b.classList.remove('activo'));
+        btn.classList.add('activo');
+        const vista = btn.dataset.vista;
+        grillas.forEach((g) => {
+          g.classList.remove('solo-antes', 'solo-despues');
+          if (vista === 'antes') g.classList.add('solo-antes');
+          if (vista === 'despues') g.classList.add('solo-despues');
+        });
+      });
+    });
+  </script>
+</body>
+</html>

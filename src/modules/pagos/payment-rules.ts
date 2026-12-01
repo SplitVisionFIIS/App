@@ -71,49 +71,63 @@ export const PAYMENT_RULES_TABLE: Record<PaymentMethod, PaymentMethodRule> = {
 };
 
 /**
- * Validador dirigido por tablas en O(1)
+ * Semana 12 · Introduce Parameter Object
+ * Agrupa los datos de validación de un pago en un solo objeto autodocumentado.
  */
-export function validatePaymentByRules(
-  methodRaw: string,
-  amountCents: number,
-  reference?: string | null,
-  hasEvidence = false,
-  isMethodActive = true,
-): PaymentMethodRule {
-  const method = String(methodRaw ?? '').trim().toUpperCase() as PaymentMethod;
-  const rule = PAYMENT_RULES_TABLE[method];
+export interface SolicitudValidacionPago {
+  metodo: string;
+  montoCentavos: number;
+  referencia?: string | null;
+  tieneEvidencia?: boolean;
+  metodoActivo?: boolean;
+}
 
-  if (!rule) {
-    const validMethods = Object.keys(PAYMENT_RULES_TABLE).join(', ');
-    throw validation(`método: no válido. Debe ser uno de [${validMethods}]`);
+/**
+ * Validador dirigido por tablas en O(1) usando Parameter Object.
+ */
+export function validatePaymentByRules(solicitud: SolicitudValidacionPago): PaymentMethodRule {
+  const {
+    metodo: metodoCrudo,
+    montoCentavos,
+    referencia = null,
+    tieneEvidencia = false,
+    metodoActivo = true,
+  } = solicitud;
+
+  const metodo = String(metodoCrudo ?? '').trim().toUpperCase() as PaymentMethod;
+  const regla = PAYMENT_RULES_TABLE[metodo];
+
+  if (!regla) {
+    const metodosValidos = Object.keys(PAYMENT_RULES_TABLE).join(', ');
+    throw validation(`método: no válido. Debe ser uno de [${metodosValidos}]`);
   }
 
-  if (!isMethodActive) {
-    throw validation(`método [${rule.name}] temporalmente deshabilitado por política operativa.`);
+  if (!metodoActivo) {
+    throw validation(`método [${regla.name}] temporalmente deshabilitado por política operativa.`);
   }
 
-  if (amountCents <= 0) {
+  if (montoCentavos <= 0) {
     throw validation('monto: debe ser mayor a 0');
   }
 
-  if (amountCents > rule.maxAmountCents) {
+  if (montoCentavos > regla.maxAmountCents) {
     throw validation(
-      `monto: excede el límite máximo permitido para ${rule.name} (S/ ${(rule.maxAmountCents / 100).toFixed(2)})`,
+      `monto: excede el límite máximo permitido para ${regla.name} (S/ ${(regla.maxAmountCents / 100).toFixed(2)})`,
     );
   }
 
-  if (rule.requiresEvidence && !hasEvidence) {
-    throw validation(`evidencia: es obligatoria para el método ${rule.name}`);
+  if (regla.requiresEvidence && !tieneEvidencia) {
+    throw validation(`evidencia: es obligatoria para el método ${regla.name}`);
   }
 
-  if (reference) {
-    const trimmed = reference.trim();
-    if (rule.referencePattern && !rule.referencePattern.test(trimmed)) {
+  if (referencia) {
+    const textoLimpio = referencia.trim();
+    if (regla.referencePattern && !regla.referencePattern.test(textoLimpio)) {
       throw validation('referencia: hasta 50 caracteres alfanuméricos');
     }
-  } else if (rule.referenceRequired) {
-    throw validation(`referencia: es obligatoria para ${rule.name}`);
+  } else if (regla.referenceRequired) {
+    throw validation(`referencia: es obligatoria para ${regla.name}`);
   }
 
-  return rule;
+  return regla;
 }

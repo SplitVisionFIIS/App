@@ -10,30 +10,60 @@ describe('Semana 9 · Construcción Dirigida por Tablas (Table-Driven Design)', 
 
   test('Efectivo no exige evidencia, pero Yape sí', () => {
     // Efectivo sin evidencia pasa
-    const ruleEfectivo = validatePaymentByRules('EFECTIVO', 5000, null, false, true);
-    expect(ruleEfectivo.method).toBe('EFECTIVO');
+    const reglaEfectivo = validatePaymentByRules({
+      metodo: 'EFECTIVO',
+      montoCentavos: 5000,
+      referencia: null,
+      tieneEvidencia: false,
+      metodoActivo: true,
+    });
+    expect(reglaEfectivo.method).toBe('EFECTIVO');
 
     // Yape sin evidencia arroja error de validación
     expect(() => {
-      validatePaymentByRules('YAPE', 5000, null, false, true);
+      validatePaymentByRules({
+        metodo: 'YAPE',
+        montoCentavos: 5000,
+        referencia: null,
+        tieneEvidencia: false,
+        metodoActivo: true,
+      });
     }).toThrow(/evidencia: es obligatoria/);
 
     // Yape con evidencia pasa
-    const ruleYape = validatePaymentByRules('YAPE', 5000, 'ABC1234', true, true);
-    expect(ruleYape.method).toBe('YAPE');
+    const reglaYape = validatePaymentByRules({
+      metodo: 'YAPE',
+      montoCentavos: 5000,
+      referencia: 'ABC1234',
+      tieneEvidencia: true,
+      metodoActivo: true,
+    });
+    expect(reglaYape.method).toBe('YAPE');
   });
 
   test('Valida límites máximos definidos en la matriz de reglas', () => {
     // PLIN límite 1,500 soles (150,000 centavos)
     expect(() => {
-      validatePaymentByRules('PLIN', 200000, 'REF1', true, true);
+      validatePaymentByRules({
+        metodo: 'PLIN',
+        montoCentavos: 200000,
+        referencia: 'REF1',
+        tieneEvidencia: true,
+        metodoActivo: true,
+      });
     }).toThrow(/excede el límite máximo/);
   });
 
   test('Kill switch desactiva un método en caliente sin recompilar', () => {
-    // Si isMethodActive es false (kill switch disparado)
+    // Si metodoActivo es false (kill switch disparado)
     expect(() => {
-      validatePaymentByRules('PLIN', 5000, 'REF1', true, false);
+      validatePaymentByRules({
+        metodo: 'PLIN',
+        montoCentavos: 5000,
+        referencia: 'REF1',
+        tieneEvidencia: true,
+        metodoActivo: false,
+      });
     }).toThrow(/temporalmente deshabilitado/);
   });
 });

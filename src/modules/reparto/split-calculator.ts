@@ -91,93 +91,107 @@ export function distribute(
 }
 
 /**
- * Calcula la parte de cada participante (RF-16). Lanza errores de validación
- * con mensajes accionables cuando el reparto está incompleto o no cuadra.
+ * Semana 12 · Replace Conditional with Polymorphism
+ * Estrategia polimórfica para calcular el reparto según el modo.
  */
-export function computeSplit(input: CalcInput): SplitPart[] {
-  const {
-    mode,
-    totalCents,
-    taxCents,
-    tipCents,
-    discountCents,
-    items,
-    participantIds,
-    assignments,
-    tieBreakOrder,
-  } = input;
+export interface EstrategiaReparto {
+  calcular(entrada: CalcInput): SplitPart[];
+}
 
-  if (mode === 'EQUITATIVE') {
-    const selected = [...new Set(participantIds)].sort((a, b) => a.localeCompare(b));
-    if (selected.length === 0) {
+class EstrategiaEquitativa implements EstrategiaReparto {
+  calcular(entrada: CalcInput): SplitPart[] {
+    const seleccionados = [...new Set(entrada.participantIds)].sort((a, b) => a.localeCompare(b));
+    if (seleccionados.length === 0) {
       throw validation('selecciona al menos un participante para el reparto equitativo');
     }
-    const weights = new Map<string, number>();
-    for (const id of selected) weights.set(id, 1);
-    const parts = distribute(totalCents, weights, tieBreakOrder);
-    return [...parts.entries()].map(([userId, cents]) => ({ userId, cents }));
+    const pesos = new Map<string, number>();
+    for (const id of seleccionados) pesos.set(id, 1);
+    const partes = distribute(entrada.totalCents, pesos, entrada.tieBreakOrder);
+    return [...partes.entries()].map(([userId, cents]) => ({ userId, cents }));
   }
+}
 
-  // ---- Por ítems ----
-  if (items.length === 0) {
-    throw validation('el comprobante no tiene ítems; usa el reparto equitativo o agrega ítems');
-  }
+class EstrategiaPorItems implements EstrategiaReparto {
+  calcular(entrada: CalcInput): SplitPart[] {
+    const { totalCents, taxCents, tipCents, discountCents, items, assignments, tieBreakOrder } = entrada;
 
-  const byItem = new Map<string, CalcItem>(items.map((i) => [i.id, i]));
-  const base = new Map<string, number>();
-  for (const id of new Set(assignments.map((a) => a.userId))) base.set(id, 0);
-
-  const seen = new Set<string>();
-  for (const a of assignments) {
-    const item = byItem.get(a.itemId);
-    if (!item) throw validation('la asignación hace referencia a un ítem inexistente');
-    if (a.unitIndex < 1 || a.unitIndex > item.quantity) {
-      throw validation(`unidad inválida en el ítem "${item.description}"`);
+    if (items.length === 0) {
+      throw validation('el comprobante no tiene ítems; usa el reparto equitativo o agrega ítems');
     }
-    const key = `${a.itemId}:${a.unitIndex}`;
-    if (seen.has(key)) throw validation(`la unidad ${a.unitIndex} del ítem "${item.description}" está asignada más de una vez`);
-    seen.add(key);
-    base.set(a.userId, (base.get(a.userId) ?? 0) + item.unitPriceCents);
-  }
 
-  // unidades sin asignar
-  for (const item of items) {
-    let missing = 0;
-    for (let u = 1; u <= item.quantity; u++) {
-      if (!seen.has(`${item.id}:${u}`)) missing++;
+    const porItem = new Map<string, CalcItem>(items.map((i) => [i.id, i]));
+    const base = new Map<string, number>();
+    for (const id of new Set(assignments.map((a) => a.userId))) base.set(id, 0);
+
+    const vistos = new Set<string>();
+    for (const asignacion of assignments) {
+      const item = porItem.get(asignacion.itemId);
+      if (!item) throw validation('la asignación hace referencia a un ítem inexistente');
+      if (asignacion.unitIndex < 1 || asignacion.unitIndex > item.quantity) {
+        throw validation(`unidad inválida en el ítem "${item.description}"`);
+      }
+      const clave = `${asignacion.itemId}:${asignacion.unitIndex}`;
+      if (vistos.has(clave)) {
+        throw validation(`la unidad ${asignacion.unitIndex} del ítem "${item.description}" está asignada más de una vez`);
+      }
+      vistos.add(clave);
+      base.set(asignacion.userId, (base.get(asignacion.userId) ?? 0) + item.unitPriceCents);
     }
-    if (missing > 0) {
+
+    for (const item of items) {
+      let faltantes = 0;
+      for (let u = 1; u <= item.quantity; u++) {
+        if (!vistos.has(`${item.id}:${u}`)) faltantes++;
+      }
+      if (faltantes > 0) {
+        throw validation(
+          faltantes === 1
+            ? `Falta asignar 1 unidad del ítem "${item.description}"`
+            : `Faltan asignar ${faltantes} unidades del ítem "${item.description}"`,
+        );
+      }
+    }
+
+    const sumaItems = items.reduce((acc, i) => acc + i.quantity * i.unitPriceCents, 0);
+    const extras = taxCents + tipCents - discountCents;
+    const esperado = sumaItems + extras;
+    if (esperado !== totalCents) {
+      const diferencia = totalCents - esperado;
       throw validation(
-        missing === 1
-          ? `Falta asignar 1 unidad del ítem "${item.description}"`
-          : `Faltan asignar ${missing} unidades del ítem "${item.description}"`,
+        `Los ítems + impuestos + propina − descuentos no coinciden con el total: diferencia de S/ ${format(diferencia)}`,
       );
     }
-  }
 
-  const itemsSum = items.reduce((acc, i) => acc + i.quantity * i.unitPriceCents, 0);
-  const extras = taxCents + tipCents - discountCents;
-  const expected = itemsSum + extras;
-  if (expected !== totalCents) {
-    const diff = totalCents - expected;
-    throw validation(
-      `Los ítems + impuestos + propina − descuentos no coinciden con el total: diferencia de S/ ${format(diff)}`,
-    );
-  }
+    const orden = tieBreakOrder.length > 0 ? tieBreakOrder : [...base.keys()].sort();
+    const repartoExtras = distribute(extras, base, orden);
 
-  const order = tieBreakOrder.length > 0 ? tieBreakOrder : [...base.keys()].sort();
-  const extraShare = distribute(extras, base, order);
+    const partes: SplitPart[] = [];
+    for (const [userId, montoBase] of base.entries()) {
+      partes.push({ userId, cents: montoBase + (repartoExtras.get(userId) ?? 0) });
+    }
 
-  const parts: SplitPart[] = [];
-  for (const [userId, b] of base.entries()) {
-    parts.push({ userId, cents: b + (extraShare.get(userId) ?? 0) });
+    const sumaTotal = partes.reduce((acc, p) => acc + p.cents, 0);
+    if (sumaTotal !== totalCents) {
+      throw validation('no se pudo calcular un reparto que sume exactamente el total');
+    }
+    return partes.sort((a, b) => a.userId.localeCompare(b.userId));
   }
+}
 
-  const sum = parts.reduce((acc, p) => acc + p.cents, 0);
-  if (sum !== totalCents) {
-    throw validation('no se pudo calcular un reparto que sume exactamente el total');
+export const ESTRATEGIAS_REPARTO: Record<SplitMode, EstrategiaReparto> = {
+  EQUITATIVE: new EstrategiaEquitativa(),
+  BY_ITEM: new EstrategiaPorItems(),
+};
+
+/**
+ * Calcula la parte de cada participante (RF-16) delegando a la estrategia correspondiente.
+ */
+export function computeSplit(input: CalcInput): SplitPart[] {
+  const estrategia = ESTRATEGIAS_REPARTO[input.mode];
+  if (!estrategia) {
+    throw validation(`modo de reparto no soportado: ${String(input.mode)}`);
   }
-  return parts.sort((a, b) => a.userId.localeCompare(b.userId));
+  return estrategia.calcular(input);
 }
 
 function format(cents: number): string {

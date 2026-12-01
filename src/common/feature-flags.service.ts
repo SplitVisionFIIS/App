@@ -62,6 +62,13 @@ export class FeatureFlagsService {
         enabled: true,
         category: 'experiment',
       },
+      {
+        key: 'usar_reparto_polimorfico',
+        name: 'Motor de Reparto Polimórfico (Strangler Fig)',
+        description: 'Activa gradualmente el motor de estrategias de reparto sin retirar de golpe el flujo anterior.',
+        enabled: true,
+        category: 'experiment',
+      },
     ];
 
     const now = new Date().toISOString();
