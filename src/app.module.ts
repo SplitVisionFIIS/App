@@ -13,6 +13,7 @@ import { RepartoModule } from './modules/reparto/reparto.module';
 import { PagosModule } from './modules/pagos/pagos.module';
 import { ConsultasModule } from './modules/consultas/consultas.module';
 import { DiagnosticsModule } from './modules/admin/diagnostics.module';
+import { MobileModule } from './modules/mobile/mobile.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { DiagnosticsModule } from './modules/admin/diagnostics.module';
     PagosModule,
     ConsultasModule,
     DiagnosticsModule,
+    MobileModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AppExceptionFilter },

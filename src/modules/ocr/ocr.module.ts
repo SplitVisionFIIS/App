@@ -37,6 +37,6 @@ function fallbackActivo(): boolean {
     },
     JobsProcessor,
   ],
-  exports: [JobsProcessor],
+  exports: [JobsProcessor, OCR_BREAKER],
 })
 export class OcrModule {}

@@ -8,6 +8,7 @@ import { TelemetryService } from './common/telemetry.service';
 async function bootstrap(): Promise<void> {
   await runMigrations();
   const app = await NestFactory.create(AppModule);
+  app.enableCors({ origin: true, credentials: true });
 
   const telemetry = app.get(TelemetryService);
 

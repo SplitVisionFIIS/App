@@ -13,6 +13,7 @@ COPY package.json package-lock.json* ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY migrations ./migrations
-RUN mkdir -p /data/images
+COPY start.sh ./start.sh
+RUN sed -i 's/\r$//' start.sh && chmod +x start.sh && mkdir -p /data/images /tmp/tessdata-cache
 EXPOSE 3000
-CMD ["node", "dist/main.js"]
+CMD ["./start.sh"]
