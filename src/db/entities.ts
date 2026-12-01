@@ -20,6 +20,7 @@ export class User {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ type: 'varchar', length: 20 }) username: string;
   @Column({ type: 'varchar', length: 255 }) email: string;
+  @Column({ type: 'varchar', length: 12, nullable: true }) dni: string | null;
   @Column({ name: 'password_hash', type: 'text' }) passwordHash: string;
   @Column({ name: 'image_path', type: 'text', nullable: true }) imagePath: string | null;
   @Column({ type: 'varchar', length: 20, nullable: true }) phone: string | null;

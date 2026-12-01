@@ -9,6 +9,8 @@ import { StorageService } from '../comprobantes/storage.service';
 
 const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const DNI_RE = /^\d{8}$/;
+const PHONE_RE = /^\+?\d{7,15}$/;
 
 export interface LoginResult {
   sessionId: string;
@@ -25,21 +27,33 @@ export class AuthService {
 
   async register(input: {
     username: string;
-    email: string;
+    email?: string;
+    dni?: string;
+    phone?: string;
     password: string;
   }): Promise<LoginResult> {
-    const username = String(input.username ?? '').trim();
-    const email = String(input.email ?? '').trim().toLowerCase();
+    const rawUsername = String(input.username ?? '').trim();
+    const username = rawUsername.replace(/\s+/g, '_');
+    const dni = input.dni ? String(input.dni).trim() : null;
+    const phone = input.phone ? String(input.phone).replace(/\s+/g, '').trim() : null;
+    const rawEmail = String(input.email ?? '').trim().toLowerCase();
+    const email = rawEmail || (dni ? `${dni}@migasto.local` : '');
     const password = String(input.password ?? '');
 
     if (!USERNAME_RE.test(username)) {
       throw validation('username: debe tener 3 a 20 caracteres alfanuméricos o guion bajo');
     }
+    if (dni !== null && !DNI_RE.test(dni)) {
+      throw validation('dni: debe tener exactamente 8 dígitos');
+    }
+    if (phone !== null && phone.length > 0 && !PHONE_RE.test(phone)) {
+      throw validation('teléfono: ingresa un número de teléfono válido');
+    }
     if (!EMAIL_RE.test(email) || email.length > 255) {
       throw validation('correo: formato de correo inválido');
     }
-    if (password.length < 8) {
-      throw validation('contraseña: debe tener al menos 8 caracteres');
+    if (password.length < 6) {
+      throw validation('contraseña: debe tener al menos 6 caracteres');
     }
 
     const passwordHash = await argonHash(password);
@@ -47,21 +61,30 @@ export class AuthService {
     try {
       user = await withTx(this.dataSource, async (em) => {
         const existing = await em.query(
-          `SELECT id FROM users WHERE lower(username) = lower($1) OR lower(email) = lower($2)`,
-          [username, email],
+          `SELECT id FROM users
+           WHERE lower(username) = lower($1)
+              OR lower(email) = lower($2)
+              OR ($3::varchar IS NOT NULL AND dni = $3)`,
+          [username, email, dni],
         );
         if (existing.length > 0) {
-          throw conflict('el username o el correo ya están registrados');
+          throw conflict('el DNI, username o correo ya están registrados');
         }
         const saved = await em.getRepository(User).save(
-          em.getRepository(User).create({ username, email, passwordHash }),
+          em.getRepository(User).create({
+            username,
+            email,
+            dni,
+            phone: phone && phone.length > 0 ? phone : null,
+            passwordHash,
+          }),
         );
         await audit(em, { userId: saved.id, operation: 'register', resource: `user:${saved.id}`, result: 'ok' });
         return saved;
       });
     } catch (e) {
       if (e && typeof e === 'object' && (e as { code?: string }).code === '23505') {
-        throw conflict('el username o el correo ya están registrados');
+        throw conflict('el DNI, username o correo ya están registrados');
       }
       throw e;
     }
@@ -89,7 +112,7 @@ export class AuthService {
     const user = await this.dataSource
       .getRepository(User)
       .createQueryBuilder('u')
-      .where('lower(u.username) = :id OR lower(u.email) = :id', { id: identifier })
+      .where('lower(u.username) = :id OR lower(u.email) = :id OR u.dni = :id', { id: identifier })
       .getOne();
 
     let ok = false;

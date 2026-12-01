@@ -113,10 +113,15 @@ export class EventosService {
   async invite(eventId: string, actorId: string, queryRaw: string) {
     await this.assertParticipant(eventId, actorId);
     const q = String(queryRaw ?? '').trim();
-    if (!q) throw validation('usuario: ingresa un username o correo exacto');
+    if (!q) throw validation('usuario: ingresa un DNI, teléfono, username o correo exacto');
 
     const found = await this.dataSource.query(
-      `SELECT id, username FROM users WHERE lower(username) = lower($1) OR lower(email) = lower($1) LIMIT 1`,
+      `SELECT id, username FROM users
+       WHERE lower(username) = lower($1)
+          OR lower(email) = lower($1)
+          OR dni = $1
+          OR phone = $1
+       LIMIT 1`,
       [q],
     );
     if (found.length === 0) throw notFound('usuario no encontrado');

@@ -46,7 +46,14 @@ export class AuthController {
   @Public()
   @Post('register')
   async register(
-    @Body() body: { username: string; email: string; password: string },
+    @Body()
+    body: {
+      username: string;
+      email?: string;
+      dni?: string;
+      phone?: string;
+      password: string;
+    },
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.auth.register(body ?? ({} as never));
