@@ -12,17 +12,21 @@ import { parseRecetaTexto } from './recibo.parser';
  * sobre WASM (tesseract.js), sin servicios externos. Devuelve el mismo payload
  * crudo que el cliente HTTP para reutilizar `validateOcrPayload`.
  */
+export async function extractRawOcrText(imagePath: string): Promise<string> {
+  const worker = await getWorker();
+  try {
+    const { data } = await worker.recognize(imagePath);
+    return data.text ?? '';
+  } catch (e) {
+    throw new OcrExternalError(`OCR local (Tesseract) falló: ${mensaje(e)}`);
+  }
+}
+
 @Injectable()
 export class TesseractOcrClient implements OcrClient {
   async extract(imagePath: string): Promise<unknown> {
-    const worker = await getWorker();
-    try {
-      const { data } = await worker.recognize(imagePath);
-      const texto = data.text ?? '';
-      return parseRecetaTexto(texto);
-    } catch (e) {
-      throw new OcrExternalError(`OCR local (Tesseract) falló: ${mensaje(e)}`);
-    }
+    const texto = await extractRawOcrText(imagePath);
+    return parseRecetaTexto(texto);
   }
 }
 
