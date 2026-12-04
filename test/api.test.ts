@@ -1219,6 +1219,8 @@ describe('resiliencia del OCR (EC-08..EC-12)', () => {
     } finally {
       process.env.FAKE_OCR_MODE = 'success';
       process.env.OCR_MAX_ATTEMPTS = '1';
+      // deja que el breaker pase de abierto a semiabierto (OCR_BREAKER_RESET_MS = 200)
+      await new Promise((r) => setTimeout(r, 500));
     }
   });
 
