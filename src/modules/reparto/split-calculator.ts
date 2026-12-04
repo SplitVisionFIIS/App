@@ -162,7 +162,10 @@ class EstrategiaPorItems implements EstrategiaReparto {
       );
     }
 
-    const orden = tieBreakOrder.length > 0 ? tieBreakOrder : [...base.keys()].sort();
+    const orden =
+      tieBreakOrder.length > 0
+        ? tieBreakOrder
+        : [...base.keys()].sort((a, b) => a.localeCompare(b));
     const repartoExtras = distribute(extras, base, orden);
 
     const partes: SplitPart[] = [];
