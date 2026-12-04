@@ -9,7 +9,7 @@ describe('SplitCalculator tieBreakOrder vacío y VoucherParser', () => {
       taxCents: 1,
       tipCents: 0,
       discountCents: 0,
-      participants: ['u2', 'u1'],
+      participantIds: ['u2', 'u1'],
       items: [
         {
           id: 'i1',
