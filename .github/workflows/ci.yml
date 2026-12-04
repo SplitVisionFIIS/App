@@ -1,0 +1,156 @@
+# Pipeline de Integración Continua — "cadena de montaje" con regla fail-fast:
+# Build → Test (+ coverage gate) → Análisis estático/SAST → Seguridad (CVEs) → Publicación de artefacto.
+# Si un eslabón falla, los siguientes NO corren y la rama se rechaza.
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24' # mismo runtime que el Dockerfile
+
+jobs:
+  build-test:
+    name: 1-2 · Build y pruebas
+    runs-on: ubuntu-latest # runner efímero: nace limpio y se destruye al terminar
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4
+
+      - uses: actions/setup-node@60edb5dd545a775178f52524783378180af0d1f8 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Instalar dependencias (reproducible desde el lockfile)
+        run: |
+          npm ci --ignore-scripts
+          npm --prefix frontend ci --ignore-scripts
+
+      - name: Build backend (tipos + compilación)
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Build frontend
+        run: npm run build:fe
+
+      - name: Pruebas backend con cobertura (Docker disponible para testcontainers)
+        run: npm run test:cov
+
+      - name: Coverage gate (la cobertura no puede bajar)
+        run: npm run coverage:gate
+
+      - name: Pruebas frontend
+        run: npm run test:fe
+
+      - name: Publicar reporte de cobertura
+        if: always()
+        uses: actions/upload-artifact@5d5d22a31266ced268874388b861e4b58bb5c2f3 # v4
+        with:
+          name: coverage
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  static-analysis:
+    name: 3 · Análisis estático y SAST (SonarCloud)
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4
+        with:
+          fetch-depth: 0 # Sonar necesita el historial para detectar código nuevo
+
+      - uses: actions/download-artifact@65a9edc5881444af0b9093a5e628f2fe47ea3b2e # v4
+        with:
+          name: coverage
+          path: coverage
+
+      - name: Aviso si falta configuración de Sonar
+        if: env.SONAR_TOKEN == ''
+        run: |
+          echo "::warning::Análisis estático OMITIDO - falta el secreto SONAR_TOKEN (ver docs/CI-CD.md). El quality gate no se está aplicando."
+
+      - name: SonarCloud scan + quality gate
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@a31c9398be7ace6bbfaf30c0bd5d415f843d45e9 # v5
+        env:
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+
+  security:
+    name: 4 · Escaneo de seguridad (CVEs)
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4
+      - uses: actions/setup-node@60edb5dd545a775178f52524783378180af0d1f8 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: npm audit backend (dependencias de producción)
+        run: npm audit --omit=dev --audit-level=high
+      - name: npm audit frontend (dependencias de producción)
+        run: npm --prefix frontend audit --omit=dev --audit-level=high
+
+  publish-image:
+    name: 5 · Imagen Docker inmutable
+    needs: security
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4
+
+      - name: Nombre de imagen en minúsculas (GHCR lo exige)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@c47758b77c9736f4b2ef4073d4d51994fabfe349 # v3.7.1
+
+      - name: Login en GHCR (solo en push)
+        if: github.event_name == 'push'
+        uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567 # v3.3.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@8e5442c4ef9f78752691e2d8f8d19755c6f78e81 # v5.5.1
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,format=long
+            type=ref,event=branch
+
+      # En PR solo se construye (valida el Dockerfile); en push a develop/main también se publica.
+      - uses: docker/build-push-action@4f58ea79222b3b9dc2c8bbdd6debcef730109a75 # v6.9.0
+        with:
+          context: .
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

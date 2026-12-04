@@ -67,7 +67,10 @@ describe('Semana 13 · Dobles de Prueba y Patrón AAA en PagosService', () => {
     const espiaBorrar = jest.spyOn(almacenamientoFake, 'delete');
     const banderasStub = new BanderasStub({ enable_yape_payments: true });
     const bdQueFalla = {
-      transaction: jest.fn().mockRejectedValue(new Error('Fallo de conexión')),
+      createQueryRunner: () => ({
+        connect: jest.fn().mockRejectedValue(new Error('Fallo de conexión')),
+        release: jest.fn(),
+      }),
     };
     const servicio = new PagosService(
       bdQueFalla as never,
@@ -101,7 +104,10 @@ describe('Semana 13 · Dobles de Prueba y Patrón AAA en PagosService', () => {
     };
     const banderasStub = new BanderasStub({ enable_yape_payments: true });
     const bdQueFalla = {
-      transaction: jest.fn().mockRejectedValue(new Error('Error simulado')),
+      createQueryRunner: () => ({
+        connect: jest.fn().mockRejectedValue(new Error('Error simulado')),
+        release: jest.fn(),
+      }),
     };
     const servicio = new PagosService(
       bdQueFalla as never,

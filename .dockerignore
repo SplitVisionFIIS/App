@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+frontend/node_modules
+dist
+coverage
+data
+.env
+*.log
+*.md
+docs
+test
+scripts
+presentacion.html
+evidencia-s12-s13.html

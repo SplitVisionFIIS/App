@@ -114,6 +114,10 @@ estar corriendo**.
   idempotencia, integridad de BD (EC-06/EC-07), resiliencia (EC-08..EC-12),
   seguridad (EC-15/17/18) y rendimiento (EC-19/EC-20).
 
+## CI/CD
+
+Cada push y pull request a `develop`/`main` ejecuta el pipeline de `.github/workflows/ci.yml` (build, pruebas con coverage gate, análisis estático, seguridad e imagen Docker). Detalle, configuración única y política de ramas en [`docs/CI-CD.md`](docs/CI-CD.md).
+
 ## Variables de entorno
 
 Ver `.env.example`. Las más relevantes:
