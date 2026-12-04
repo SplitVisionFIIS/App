@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { DataSource } from 'typeorm';
 import { Event, EventParticipant } from '../../db/entities';
 import { validation, conflict, notFound } from '../../common/errors';
@@ -20,14 +21,25 @@ export class EventosService {
     if (rows.length === 0) throw notFound('evento no encontrado');
   }
 
+  private generateJoinCode(): string {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = randomBytes(6);
+    let code = '';
+    for (let i = 0; i < 6; i++) {
+      code += alphabet[bytes[i] % alphabet.length];
+    }
+    return code;
+  }
+
   async create(userId: string, nameRaw: string) {
     const name = String(nameRaw ?? '').trim();
     if (name.length < 1 || name.length > 60) {
       throw validation('nombre: debe tener entre 1 y 60 caracteres');
     }
     return withTx(this.dataSource, async (em) => {
+      const joinCode = this.generateJoinCode();
       const event = await em.getRepository(Event).save(
-        em.getRepository(Event).create({ name, createdBy: userId }),
+        em.getRepository(Event).create({ name, joinCode, createdBy: userId }),
       );
       await em.getRepository(EventParticipant).insert({
         eventId: event.id,
@@ -39,9 +51,47 @@ export class EventosService {
     });
   }
 
+  async joinByCode(userId: string, codeRaw: string) {
+    const code = String(codeRaw ?? '').trim().toUpperCase();
+    if (code.length < 4) {
+      throw validation('código: ingresa un código de grupo válido');
+    }
+
+    const rows = await this.dataSource.query(
+      `SELECT id, name, join_code FROM events WHERE UPPER(join_code) = $1 LIMIT 1`,
+      [code],
+    );
+    if (rows.length === 0) {
+      throw notFound('no se encontró ningún grupo con ese código');
+    }
+    const ev = rows[0];
+
+    await withTx(this.dataSource, async (em) => {
+      await em.query(
+        `INSERT INTO event_participants (event_id, user_id, joined_at)
+         VALUES ($1, $2, now())
+         ON CONFLICT (event_id, user_id) DO NOTHING`,
+        [ev.id, userId],
+      );
+      await em.query(
+        `UPDATE event_invitations SET status = 'ACEPTADA'
+         WHERE event_id = $1 AND invitee_id = $2 AND status = 'PENDIENTE'`,
+        [ev.id, userId],
+      );
+      await audit(em, {
+        userId,
+        operation: 'event.join_code',
+        resource: `event:${ev.id}`,
+        result: 'ok',
+      });
+    });
+
+    return { id: ev.id, name: ev.name, joinCode: ev.join_code };
+  }
+
   async listMine(userId: string) {
     const rows = await this.dataSource.query(
-      `SELECT e.id, e.name, e.created_at, (e.image_path IS NOT NULL) AS has_image,
+      `SELECT e.id, e.name, e.join_code, e.created_at, (e.image_path IS NOT NULL) AS has_image,
               count(ep.user_id)::int AS participants,
               COALESCE(cr.received, 0) - COALESCE(cb.paid, 0) AS net_cents
        FROM events e
@@ -62,6 +112,7 @@ export class EventosService {
     return rows.map((r: Record<string, unknown>) => ({
       id: r.id,
       name: r.name,
+      joinCode: r.join_code,
       createdAt: r.created_at,
       hasImage: Boolean(r.has_image),
       participants: r.participants,
@@ -280,15 +331,32 @@ export class EventosService {
   async searchUsers(queryRaw: string, excludeUserId: string) {
     const q = String(queryRaw ?? '').trim();
     if (!q || q.length > 255) return [];
+    const like = `%${q}%`;
     const rows = await this.dataSource.query(
-      `SELECT username FROM users
+      `SELECT id, username, COALESCE(display_name, username) AS display_name, phone
+       FROM users
        WHERE id <> $2
-         AND (starts_with(lower(username), lower($1)) OR starts_with(lower(email), lower($1)))
-       ORDER BY username
+         AND (
+           lower(username) LIKE lower($3)
+           OR lower(COALESCE(display_name, '')) LIKE lower($3)
+           OR lower(email) LIKE lower($3)
+           OR COALESCE(phone, '') LIKE $3
+           OR dni = $1
+         )
+       ORDER BY display_name ASC, username ASC
        LIMIT 10`,
-      [q, excludeUserId],
+      [q, excludeUserId, like],
     );
-    return rows.map((r: Record<string, unknown>) => ({ username: r.username }));
+    return rows.map((r: Record<string, unknown>) => {
+      const phone = typeof r.phone === 'string' ? r.phone.trim() : '';
+      const phoneHint = phone.length >= 3 ? `***${phone.slice(-3)}` : null;
+      return {
+        id: r.id,
+        username: r.username,
+        displayName: r.display_name,
+        phoneHint,
+      };
+    });
   }
 
   async balance(eventId: string, userId: string) {

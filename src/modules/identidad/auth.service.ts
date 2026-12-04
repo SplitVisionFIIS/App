@@ -32,14 +32,24 @@ export class AuthService {
     phone?: string;
     password: string;
   }): Promise<LoginResult> {
-    const rawUsername = String(input.username ?? '').trim();
-    const username = rawUsername.replace(/\s+/g, '_');
+    const rawName = String(input.username ?? '').trim();
+    const displayName = rawName.slice(0, 60);
+    const normalizedHandle = rawName
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9_]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 16);
     const dni = input.dni ? String(input.dni).trim() : null;
     const phone = input.phone ? String(input.phone).replace(/\s+/g, '').trim() : null;
     const rawEmail = String(input.email ?? '').trim().toLowerCase();
     const email = rawEmail || (dni ? `${dni}@migasto.local` : '');
     const password = String(input.password ?? '');
 
+    let username = dni ? normalizedHandle : rawName;
+    if (dni && username.length < 3) {
+      username = `u_${dni.slice(-4)}`;
+    }
     if (!USERNAME_RE.test(username)) {
       throw validation('username: debe tener 3 a 20 caracteres alfanuméricos o guion bajo');
     }
@@ -60,19 +70,46 @@ export class AuthService {
     let user: User;
     try {
       user = await withTx(this.dataSource, async (em) => {
-        const existing = await em.query(
-          `SELECT id FROM users
-           WHERE lower(username) = lower($1)
-              OR lower(email) = lower($2)
-              OR ($3::varchar IS NOT NULL AND dni = $3)`,
-          [username, email, dni],
-        );
-        if (existing.length > 0) {
-          throw conflict('el DNI, username o correo ya están registrados');
+        if (dni) {
+          const dupIdentity = await em.query(
+            `SELECT id FROM users WHERE dni = $1 OR lower(email) = lower($2)`,
+            [dni, email],
+          );
+          if (dupIdentity.length > 0) {
+            throw conflict('el DNI o correo ya están registrados');
+          }
+          const dupHandle = await em.query(
+            `SELECT id FROM users WHERE lower(username) = lower($1)`,
+            [username],
+          );
+          if (dupHandle.length > 0) {
+            const suffix = (phone && phone.length >= 3 ? phone.slice(-3) : dni.slice(-3));
+            const base = username.slice(0, 16);
+            username = `${base}_${suffix}`;
+            const dupSecond = await em.query(
+              `SELECT id FROM users WHERE lower(username) = lower($1)`,
+              [username],
+            );
+            if (dupSecond.length > 0) {
+              username = `${base.slice(0, 13)}_${randomBytes(2).toString('hex')}`;
+            }
+          }
+        } else {
+          const existing = await em.query(
+            `SELECT id FROM users
+             WHERE lower(username) = lower($1)
+                OR lower(email) = lower($2)`,
+            [username, email],
+          );
+          if (existing.length > 0) {
+            throw conflict('el username o correo ya están registrados');
+          }
         }
+
         const saved = await em.getRepository(User).save(
           em.getRepository(User).create({
             username,
+            displayName: displayName || username,
             email,
             dni,
             phone: phone && phone.length > 0 ? phone : null,

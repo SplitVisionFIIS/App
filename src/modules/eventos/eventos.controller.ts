@@ -30,6 +30,11 @@ export class EventosController {
     return this.eventos.create(user.id, body?.name);
   }
 
+  @Post('events/join-by-code')
+  joinByCode(@User() user: AuthUser, @Body() body: { code: string }) {
+    return this.eventos.joinByCode(user.id, body?.code);
+  }
+
   @Get('events/:id')
   get(@User() user: AuthUser, @Param('id') id: string) {
     return this.eventos.getEvent(id, user.id);

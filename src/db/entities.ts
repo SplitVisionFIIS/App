@@ -19,6 +19,7 @@ export type JobStatus = 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
 export class User {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ type: 'varchar', length: 20 }) username: string;
+  @Column({ name: 'display_name', type: 'varchar', length: 60, nullable: true }) displayName: string | null;
   @Column({ type: 'varchar', length: 255 }) email: string;
   @Column({ type: 'varchar', length: 12, nullable: true }) dni: string | null;
   @Column({ name: 'password_hash', type: 'text' }) passwordHash: string;
@@ -53,6 +54,7 @@ export class LoginAttempt {
 export class Event {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ type: 'varchar', length: 60 }) name: string;
+  @Column({ name: 'join_code', type: 'varchar', length: 12, nullable: true }) joinCode: string | null;
   @Column({ name: 'created_by', type: 'uuid' }) createdBy: string;
   @Column({ name: 'image_path', type: 'text', nullable: true }) imagePath: string | null;
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
