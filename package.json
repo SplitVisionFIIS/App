@@ -17,7 +17,9 @@
     "coverage:baseline": "node scripts/coverage-gate.mjs --write-baseline",
     "dev:fe": "npm --prefix frontend run dev",
     "build:fe": "npm --prefix frontend run build",
-    "test:fe": "npm --prefix frontend run test"
+    "test:fe": "npm --prefix frontend run test",
+    "lint:complexity": "eslint src/modules/eventos src/modules/pagos src/modules/ocr",
+    "complexity:report": "node scripts/complejidad.mjs src/modules/eventos/eventos.service.ts src/modules/eventos/balance.ts src/modules/eventos/compensacion.ts src/modules/pagos/pagos.service.ts src/modules/pagos/desglose-mutuo.ts src/modules/pagos/creacion-pago.ts src/modules/ocr/recibo.parser.ts src/modules/ocr/estrategias-linea.ts --max=9"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
@@ -41,11 +43,13 @@
     "@types/node": "^22.10.0",
     "@types/opossum": "^8.1.9",
     "@types/pg": "^8.23.1",
+    "eslint": "^9.17.0",
     "fast-check": "^3.23.0",
     "jest": "^30.5.2",
     "testcontainers": "^12.2.1",
     "ts-jest": "^29.4.14",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "typescript-eslint": "^8.18.0"
   },
   "overrides": {
     "js-yaml": "^4.1.0"
