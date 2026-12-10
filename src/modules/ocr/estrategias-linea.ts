@@ -21,10 +21,10 @@ export interface EstrategiaLineaItem {
 /** Función que arma el ítem a partir de cantidad + texto (inyectada para evitar import circular). */
 export type ArmarItem = (qty: number, cuerpo: string) => RawOcrItem | null;
 
-const RE_CON_PIPE = /^(?:.*?[(\[])?(\d{1,3})[)\]]?\s*[|]\s*(.+)$/;
-const RE_CON_CANTIDAD = /^(?:[(\[])?(\d{1,3})[)\]]?\s*(?:[xX*]\s*|\s+)(.+)$/;
+const RE_CON_PIPE = /^(?:[^|\d]*[(\[])?(\d{1,3})[)\]]?\s*\|[ \t]*(.+)$/;
+const RE_CON_CANTIDAD = /^(?:[(\[])?(\d{1,3})[)\]]?(?:\s*[xX*][ \t]*|\s+)(.+)$/;
 /** Precio decimal (45.00) o símbolo de moneda: evita confundir números de calle con precios. */
-export const RE_PRECIO = /(?:[sS$€£]\s*\/?\.?\s*\d|\d+[.,]\d{2}(?!\d))/;
+export const RE_PRECIO = /(?:[sS$€£](?:\s*[/.][ \t]*|\s*)\d|\d+[.,]\d{2}(?!\d))/;
 
 abstract class EstrategiaConCantidad implements EstrategiaLineaItem {
   abstract readonly nombre: string;
