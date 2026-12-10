@@ -1,15 +1,24 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
-import { PaymentMethod, PaymentStatus } from '../../db/entities';
+import { DataSource, EntityManager } from 'typeorm';
+import { PaymentStatus } from '../../db/entities';
 import { validation, conflict, notFound } from '../../common/errors';
 import { toCents, formatCents } from '../../common/money';
 import { withTx, audit } from '../../common/db';
 import { StorageService } from '../comprobantes/storage.service';
-import { sha256 } from '../../common/util';
 import { PAYMENT_FSM } from '../../common/fsm';
 import { validatePaymentByRules } from './payment-rules';
 import { FeatureFlagsService } from '../../common/feature-flags.service';
 import { TelemetryService } from '../../common/telemetry.service';
+import { calcularDesgloseMutuo } from './desglose-mutuo';
+import { ContextoCreacionPago, generarClaveIdempotencia, normalizarReferencia } from './creacion-pago';
+
+type Fila = Record<string, any>;
+
+/** Kill switches por método de pago (late binding): método → nombre del feature flag. */
+const FLAG_POR_METODO = new Map<string, string>([
+  ['PLIN', 'enable_plin_payments'],
+  ['YAPE', 'enable_yape_payments'],
+]);
 
 @Injectable()
 export class PagosService {
@@ -35,95 +44,119 @@ export class PagosService {
       'pagos.createPayment',
       { debtId, userId, method: body?.method, amount: body?.amount },
       async () => {
-        const amountCents = toCents(body?.amount, 'monto');
-
-        // Kill switches y late binding de métodos de pago
-        const methodUpper = String(body?.method ?? '').trim().toUpperCase();
-        let isMethodActive = true;
-        if (methodUpper === 'PLIN') {
-          isMethodActive = this.featureFlags.isEnabled('enable_plin_payments', true);
-        } else if (methodUpper === 'YAPE') {
-          isMethodActive = this.featureFlags.isEnabled('enable_yape_payments', true);
-        }
-
-        const hasEvidence = Boolean(evidenceBuffer && evidenceBuffer.length > 0);
-
-        // Validación basada en tablas (Table-Driven) + Parameter Object (Semana 12)
-        const rule = validatePaymentByRules({
-          metodo: body?.method,
-          montoCentavos: amountCents,
-          referencia: body?.reference,
-          tieneEvidencia: hasEvidence,
-          metodoActivo: isMethodActive,
-        });
-
-        let reference: string | null = null;
-        if (body?.reference !== undefined && body.reference !== null && String(body.reference).trim() !== '') {
-          reference = String(body.reference).trim();
-        }
-
-        let savedImage: { path: string; hash: string } | null = null;
-        if (hasEvidence) {
-          savedImage = this.storage.saveImage(evidenceBuffer!, 'evidencia');
-        }
-
-        const idempotencyKey =
-          (idempotencyKeyHeader && idempotencyKeyHeader.trim().slice(0, 120)) ||
-          sha256(
-            `${debtId}|${userId}|${amountCents}|${rule.method}|${reference ?? ''}|${savedImage?.hash ?? ''}`,
-          ).slice(0, 120);
-
-        try {
-          return await withTx(this.dataSource, async (em) => {
-            const debts = await em.query(`SELECT * FROM debts WHERE id = $1 FOR UPDATE`, [debtId]);
-            if (debts.length === 0) throw notFound('deuda no encontrada');
-            const debt = debts[0];
-            if (debt.debtor_id !== userId) throw notFound('deuda no encontrada');
-
-            const existing = await em.query(
-              `SELECT * FROM payments WHERE debt_id = $1 AND idempotency_key = $2`,
-              [debtId, idempotencyKey],
-            );
-            if (existing.length > 0) {
-              if (savedImage) this.storage.delete(savedImage.path);
-              return this.mapPayment(existing[0], true);
-            }
-
-            const confirmed = Number(debt.confirmed_cents);
-            const reserved = Number(debt.reserved_cents);
-            const total = Number(debt.amount_cents);
-            const available = total - confirmed - reserved;
-            if (available <= 0) throw conflict('la deuda ya está saldada');
-            if (amountCents > available) {
-              throw conflict(`el monto excede el saldo disponible de S/ ${formatCents(available)}`);
-            }
-
-            const inserted = await em.query(
-              `INSERT INTO payments (debt_id, payer_id, amount_cents, method, reference, evidence_path,
-                                     status, idempotency_key, created_at)
-               VALUES ($1, $2, $3, $4, $5, $6, 'PENDIENTE', $7, now())
-               RETURNING *`,
-              [debtId, userId, amountCents, rule.method, reference, savedImage?.path ?? null, idempotencyKey],
-            );
-            await em.query(`UPDATE debts SET reserved_cents = reserved_cents + $2 WHERE id = $1`, [
-              debtId,
-              amountCents,
-            ]);
-            await audit(em, {
-              userId,
-              operation: 'payment.create',
-              resource: `payment:${inserted[0].id}`,
-              result: 'ok',
-            });
-
-            return this.mapPayment(inserted[0], false);
-          });
-        } catch (e) {
-          if (savedImage) this.storage.delete(savedImage.path);
-          throw e;
-        }
+        const contexto = this.prepararContextoCreacion(
+          debtId,
+          userId,
+          body,
+          idempotencyKeyHeader,
+          evidenceBuffer,
+        );
+        return this.persistirPagoConReserva(contexto);
       },
     );
+  }
+
+  /**
+   * Valida la solicitud (monto → método/flags → evidencia/referencia, en ese orden), guarda la
+   * evidencia en disco y arma el Parameter Object. Debe llamarse antes de abrir la transacción.
+   */
+  private prepararContextoCreacion(
+    debtId: string,
+    userId: string,
+    body: { amount: string | number; method: string; reference?: string },
+    idempotencyKeyHeader?: string,
+    evidenceBuffer?: Buffer,
+  ): ContextoCreacionPago {
+    const amountCents = toCents(body?.amount, 'monto');
+    const hasEvidence = Boolean(evidenceBuffer && evidenceBuffer.length > 0);
+
+    // Validación basada en tablas (Table-Driven) + Parameter Object (Semana 12)
+    const rule = validatePaymentByRules({
+      metodo: body?.method,
+      montoCentavos: amountCents,
+      referencia: body?.reference,
+      tieneEvidencia: hasEvidence,
+      metodoActivo: this.resolverEstadoMetodoPago(body?.method),
+    });
+
+    const referencia = normalizarReferencia(body?.reference);
+    const imagen = hasEvidence ? this.storage.saveImage(evidenceBuffer!, 'evidencia') : null;
+    const base = { debtId, userId, amountCents, metodo: rule.method, referencia, imagen };
+    return { ...base, claveIdempotencia: generarClaveIdempotencia(base, idempotencyKeyHeader) };
+  }
+
+  /** Kill switch: ¿está habilitado el método? Los métodos sin flag siempre están activos. */
+  private resolverEstadoMetodoPago(metodo: unknown): boolean {
+    const flag = FLAG_POR_METODO.get(String(metodo ?? '').trim().toUpperCase());
+    return flag === undefined ? true : this.featureFlags.isEnabled(flag, true);
+  }
+
+  /**
+   * Transacción de creación: bloquea la deuda, respeta la idempotencia, reserva el monto
+   * y registra el pago PENDIENTE. Si algo falla, borra la evidencia ya guardada.
+   */
+  private async persistirPagoConReserva(ctx: ContextoCreacionPago) {
+    try {
+      return await withTx(this.dataSource, async (em) => {
+        const debt = await this.bloquearDeudaDelDeudor(em, ctx.debtId, ctx.userId);
+
+        const existing = await em.query(
+          `SELECT * FROM payments WHERE debt_id = $1 AND idempotency_key = $2`,
+          [ctx.debtId, ctx.claveIdempotencia],
+        );
+        if (existing.length > 0) {
+          if (ctx.imagen) this.storage.delete(ctx.imagen.path);
+          return this.mapPayment(existing[0], true);
+        }
+
+        this.validarSaldoDisponible(debt, ctx.amountCents);
+
+        const inserted = await em.query(
+          `INSERT INTO payments (debt_id, payer_id, amount_cents, method, reference, evidence_path,
+                                 status, idempotency_key, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, 'PENDIENTE', $7, now())
+           RETURNING *`,
+          [
+            ctx.debtId,
+            ctx.userId,
+            ctx.amountCents,
+            ctx.metodo,
+            ctx.referencia,
+            ctx.imagen?.path ?? null,
+            ctx.claveIdempotencia,
+          ],
+        );
+        await em.query(`UPDATE debts SET reserved_cents = reserved_cents + $2 WHERE id = $1`, [
+          ctx.debtId,
+          ctx.amountCents,
+        ]);
+        await audit(em, {
+          userId: ctx.userId,
+          operation: 'payment.create',
+          resource: `payment:${inserted[0].id}`,
+          result: 'ok',
+        });
+
+        return this.mapPayment(inserted[0], false);
+      });
+    } catch (e) {
+      if (ctx.imagen) this.storage.delete(ctx.imagen.path);
+      throw e;
+    }
+  }
+
+  private async bloquearDeudaDelDeudor(em: EntityManager, debtId: string, userId: string): Promise<Fila> {
+    const debts = await em.query(`SELECT * FROM debts WHERE id = $1 FOR UPDATE`, [debtId]);
+    if (debts.length === 0 || debts[0].debtor_id !== userId) throw notFound('deuda no encontrada');
+    return debts[0];
+  }
+
+  private validarSaldoDisponible(debt: Fila, amountCents: number): void {
+    const available = Number(debt.amount_cents) - Number(debt.confirmed_cents) - Number(debt.reserved_cents);
+    if (available <= 0) throw conflict('la deuda ya está saldada');
+    if (amountCents > available) {
+      throw conflict(`el monto excede el saldo disponible de S/ ${formatCents(available)}`);
+    }
   }
 
   async cancel(paymentId: string, userId: string) {
@@ -172,33 +205,7 @@ export class PagosService {
             throw conflict(`el pago ya fue resuelto con estado ${payment.status}; ya no admite cambios`);
           }
 
-          const amount = Number(payment.amount_cents);
-          if (target === 'CONFIRMADO') {
-            if (Number(debt.reserved_cents) < amount) {
-              throw conflict('el pago no puede confirmarse porque su reserva ya no existe');
-            }
-            await em.query(
-              `UPDATE payments SET status = 'CONFIRMADO', resolved_at = now() WHERE id = $1`,
-              [paymentId],
-            );
-            await em.query(
-              `UPDATE debts SET reserved_cents = reserved_cents - $2, confirmed_cents = confirmed_cents + $2
-               WHERE id = $1`,
-              [debt.id, amount],
-            );
-          } else {
-            if (Number(debt.reserved_cents) < amount) {
-              throw conflict(`el pago ya no está pendiente; su estado actual es ${payment.status}`);
-            }
-            await em.query(
-              `UPDATE payments SET status = $2, reject_reason = $3, resolved_at = now() WHERE id = $1`,
-              [paymentId, target, reason],
-            );
-            await em.query(`UPDATE debts SET reserved_cents = reserved_cents - $2 WHERE id = $1`, [
-              debt.id,
-              amount,
-            ]);
-          }
+          await this.aplicarResolucion(em, target, payment, debt, reason);
 
           await audit(em, {
             userId,
@@ -207,26 +214,63 @@ export class PagosService {
             result: 'ok',
           });
 
-          const after = await em.query(`SELECT * FROM payments WHERE id = $1`, [paymentId]);
-          const debtAfter = await em.query(
-            `SELECT amount_cents, confirmed_cents, reserved_cents FROM debts WHERE id = $1`,
-            [debt.id],
-          );
-          return {
-            ...this.mapPayment(after[0], false),
-            debt: {
-              amountCents: Number(debtAfter[0].amount_cents),
-              confirmedCents: Number(debtAfter[0].confirmed_cents),
-              reservedCents: Number(debtAfter[0].reserved_cents),
-              availableCents:
-                Number(debtAfter[0].amount_cents) -
-                Number(debtAfter[0].confirmed_cents) -
-                Number(debtAfter[0].reserved_cents),
-            },
-          };
+          return this.leerRespuestaResolucion(em, paymentId, debt.id);
         });
       },
     );
+  }
+
+  /** Mueve la reserva de la deuda según el destino: CONFIRMADO la consolida; el resto la libera. */
+  private async aplicarResolucion(
+    em: EntityManager,
+    target: 'CANCELADO' | 'CONFIRMADO' | 'RECHAZADO',
+    payment: Fila,
+    debt: Fila,
+    reason: string | null,
+  ): Promise<void> {
+    const amount = Number(payment.amount_cents);
+    if (Number(debt.reserved_cents) < amount) {
+      throw conflict(
+        target === 'CONFIRMADO'
+          ? 'el pago no puede confirmarse porque su reserva ya no existe'
+          : `el pago ya no está pendiente; su estado actual es ${payment.status}`,
+      );
+    }
+    if (target === 'CONFIRMADO') {
+      await em.query(`UPDATE payments SET status = 'CONFIRMADO', resolved_at = now() WHERE id = $1`, [payment.id]);
+      await em.query(
+        `UPDATE debts SET reserved_cents = reserved_cents - $2, confirmed_cents = confirmed_cents + $2
+         WHERE id = $1`,
+        [debt.id, amount],
+      );
+      return;
+    }
+    await em.query(`UPDATE payments SET status = $2, reject_reason = $3, resolved_at = now() WHERE id = $1`, [
+      payment.id,
+      target,
+      reason,
+    ]);
+    await em.query(`UPDATE debts SET reserved_cents = reserved_cents - $2 WHERE id = $1`, [debt.id, amount]);
+  }
+
+  private async leerRespuestaResolucion(em: EntityManager, paymentId: string, debtId: string) {
+    const after = await em.query(`SELECT * FROM payments WHERE id = $1`, [paymentId]);
+    const debtAfter = await em.query(
+      `SELECT amount_cents, confirmed_cents, reserved_cents FROM debts WHERE id = $1`,
+      [debtId],
+    );
+    const amountCents = Number(debtAfter[0].amount_cents);
+    const confirmedCents = Number(debtAfter[0].confirmed_cents);
+    const reservedCents = Number(debtAfter[0].reserved_cents);
+    return {
+      ...this.mapPayment(after[0], false),
+      debt: {
+        amountCents,
+        confirmedCents,
+        reservedCents,
+        availableCents: amountCents - confirmedCents - reservedCents,
+      },
+    };
   }
 
   async listPendingFor(creditorId: string) {
@@ -310,29 +354,7 @@ export class PagosService {
       [d.event_id, d.debtor_id, d.creditor_id],
     );
 
-    const debtorConsumptions = mutualDebts
-      .filter((m: Record<string, unknown>) => m.debtor_id === d.debtor_id)
-      .map((m: Record<string, unknown>) => ({
-        description: m.receipt_description as string | null,
-        amountCents: Number(m.amount_cents),
-      }));
-
-    const creditorConsumptions = mutualDebts
-      .filter((m: Record<string, unknown>) => m.debtor_id === d.creditor_id)
-      .map((m: Record<string, unknown>) => ({
-        description: m.receipt_description as string | null,
-        amountCents: Number(m.amount_cents),
-      }));
-
-    const totalDebtorConsumedCents = debtorConsumptions.reduce(
-      (acc: number, c: { amountCents: number }) => acc + c.amountCents,
-      0,
-    );
-    const totalCreditorConsumedCents = creditorConsumptions.reduce(
-      (acc: number, c: { amountCents: number }) => acc + c.amountCents,
-      0,
-    );
-    const netDebtCents = Math.max(0, totalDebtorConsumedCents - totalCreditorConsumedCents);
+    const desglose = calcularDesgloseMutuo(mutualDebts, d.debtor_id, d.creditor_id);
 
     const amount = Number(d.amount_cents);
     const confirmed = Number(d.confirmed_cents);
@@ -345,15 +367,7 @@ export class PagosService {
       receiptDescription: d.receipt_description,
       creditor: d.creditor,
       creditorId: d.creditor_id,
-      creditorPaymentInfo: {
-        phone: (d.creditor_phone as string) ?? null,
-        preferredWallet: (d.creditor_preferred_wallet as string) ?? 'YAPE',
-        bankName: (d.creditor_bank_name as string) ?? null,
-        accountNumber: (d.creditor_account_number as string) ?? null,
-        cci: (d.creditor_cci as string) ?? null,
-        hasQr: Boolean(d.creditor_has_qr),
-        qrUrl: d.creditor_has_qr ? `/api/auth/users/${d.creditor_id}/qr` : null,
-      },
+      creditorPaymentInfo: this.mapInfoPagoAcreedor(d),
       debtor: d.debtor,
       amountCents: amount,
       confirmedCents: confirmed,
@@ -361,25 +375,35 @@ export class PagosService {
       pendingCents: amount - confirmed,
       availableCents: amount - confirmed - reserved,
       settled: amount - confirmed === 0,
-      payments: payments.map((p: Record<string, unknown>) => ({
-        id: p.id,
-        amountCents: Number(p.amount_cents),
-        method: p.method,
-        reference: p.reference,
-        status: p.status,
-        rejectReason: p.reject_reason,
-        payer: p.payer,
-        createdAt: p.created_at,
-        resolvedAt: p.resolved_at,
-        hasEvidence: Boolean(p.evidence_path),
-      })),
-      eventBreakdown: {
-        totalDebtorConsumedCents,
-        totalCreditorConsumedCents,
-        netDebtCents,
-        debtorConsumptions,
-        creditorConsumptions,
-      },
+      payments: payments.map((p: Fila) => this.mapPagoHistorial(p)),
+      eventBreakdown: desglose,
+    };
+  }
+
+  private mapInfoPagoAcreedor(d: Fila) {
+    return {
+      phone: (d.creditor_phone as string) ?? null,
+      preferredWallet: (d.creditor_preferred_wallet as string) ?? 'YAPE',
+      bankName: (d.creditor_bank_name as string) ?? null,
+      accountNumber: (d.creditor_account_number as string) ?? null,
+      cci: (d.creditor_cci as string) ?? null,
+      hasQr: Boolean(d.creditor_has_qr),
+      qrUrl: d.creditor_has_qr ? `/api/auth/users/${d.creditor_id}/qr` : null,
+    };
+  }
+
+  private mapPagoHistorial(p: Fila) {
+    return {
+      id: p.id,
+      amountCents: Number(p.amount_cents),
+      method: p.method,
+      reference: p.reference,
+      status: p.status,
+      rejectReason: p.reject_reason,
+      payer: p.payer,
+      createdAt: p.created_at,
+      resolvedAt: p.resolved_at,
+      hasEvidence: Boolean(p.evidence_path),
     };
   }
 

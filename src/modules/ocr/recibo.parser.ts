@@ -1,4 +1,5 @@
 import { validation } from '../../common/errors';
+import { crearEstrategiasLinea, RE_PRECIO } from './estrategias-linea';
 
 /** Ítem crudo tal como lo espera `validateOcrPayload` (montos en soles). */
 export interface RawOcrItem {
@@ -21,26 +22,27 @@ export interface RawOcrPayload {
 
 const MONEY = /(\d[\d.,]*\d|\d)/g;
 
-/** Convierte un texto monetario (S/ 57.50, 1.234,56, 57,50) a número. */
-export function parseMonto(raw: string): number | null {
-  let s = String(raw).replace(/[^\d.,]/g, '').trim();
-  if (!s) return null;
+/** Normaliza una cadena con solo dígitos, comas y puntos al formato decimal de JS. */
+function normalizarSeparadores(s: string): string {
   const hasComma = s.includes(',');
   const hasDot = s.includes('.');
   if (hasComma && hasDot) {
-    if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
-      s = s.replace(/\./g, '').replace(',', '.');
-    } else {
-      s = s.replace(/,/g, '');
-    }
-  } else if (hasComma) {
-    const parts = s.split(',');
-    s = parts.length === 2 && parts[1].length <= 2 ? s.replace(',', '.') : s.replace(/,/g, '');
-  } else if (hasDot) {
-    const parts = s.split('.');
-    if (parts.length > 2) s = parts.join('');
+    // El separador decimal es el que aparece al final.
+    return s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
   }
-  const n = Number(s);
+  if (hasComma) {
+    const parts = s.split(',');
+    return parts.length === 2 && parts[1].length <= 2 ? s.replace(',', '.') : s.replace(/,/g, '');
+  }
+  if (hasDot && s.split('.').length > 2) return s.split('.').join('');
+  return s;
+}
+
+/** Convierte un texto monetario (S/ 57.50, 1.234,56, 57,50) a número. */
+export function parseMonto(raw: string): number | null {
+  const s = String(raw).replace(/[^\d.,]/g, '').trim();
+  if (!s) return null;
+  const n = Number(normalizarSeparadores(s));
   return Number.isFinite(n) ? n : null;
 }
 
@@ -130,17 +132,85 @@ export function reconciliar(items: RawOcrItem[], objetivoCents: number): RawOcrI
 }
 
 function tienePrecio(linea: string): boolean {
-  return /(?:[sS$€£]\s*\/?\.?\s*\d|\d+[.,]\d{2}(?!\d))/.test(linea);
+  return RE_PRECIO.test(linea);
 }
 
 function esInicioDeNuevoItem(linea: string): boolean {
   return /^(?:[(\[])?\d{1,3}[)\]]?\s*(?:[xX*|]\s*|\s+)[a-zA-Z\p{L}]/u.test(linea.trim());
 }
 
+/** Fin de la zona de detalle: línea con monto que es TOTAL o SUBTOTAL. */
+function esLineaDeCorte(linea: string): boolean {
+  return numeros(linea).length > 0 && (ES_TOTAL.test(linea) || ES_SUBTOTAL.test(linea));
+}
+
+/** Línea de impuestos, propina o descuento: no es un ítem. */
+function esLineaDeExtras(linea: string): boolean {
+  return ES_TAX.test(linea) || ES_TIP.test(linea) || ES_DESCUENTO.test(linea);
+}
+
+/** Línea administrativa (RUC, fecha, cabecera de tabla...): además corta un título pendiente. */
+function esLineaAdministrativa(linea: string): boolean {
+  return CONTIENE_METADATO.test(linea) || ES_FECHA_O_HORA.test(linea) || esCabeceraTabla(linea);
+}
+
+/**
+ * Caso 1 de ítems multilínea: la fila es continuación de la descripción del ítem anterior
+ * (el precio apareció en la primera fila, ej. "1 Pollo a la brasa 65.00" seguido de "fritas y ensalada").
+ * Muta la descripción del último ítem y devuelve `true` si la línea fue absorbida.
+ */
+function aplicarContinuacionMultilinea(linea: string, items: RawOcrItem[]): boolean {
+  if (items.length === 0 || esInicioDeNuevoItem(linea)) return false;
+  const descCont = limpiarDescripcion(linea);
+  if (descCont.length < 2) return false;
+  const ultimo = items[items.length - 1];
+  ultimo.description = limpiarDescripcion(`${ultimo.description} ${descCont}`);
+  return true;
+}
+
+/**
+ * Procesa una línea de detalle y devuelve el nuevo `pendingPrefix` (título que continúa
+ * en la siguiente línea con el precio).
+ */
+function procesarLineaDetalle(linea: string, items: RawOcrItem[], pendingPrefix: string): string {
+  // Si la línea es por sí sola un ítem válido, un pendingPrefix anterior era un
+  // encabezado/nombre de local y se descarta.
+  const itemSolo = parsearLineaItem(linea);
+  if (itemSolo) {
+    items.push(itemSolo);
+    return '';
+  }
+
+  const conPrefijo = pendingPrefix ? `${pendingPrefix} ${linea}` : linea;
+  const item = parsearLineaItem(conPrefijo);
+  if (item) {
+    items.push(item);
+    return '';
+  }
+
+  if (tienePrecio(linea)) return pendingPrefix;
+  if (aplicarContinuacionMultilinea(linea, items)) return pendingPrefix;
+  // Caso 2: es el título que continúa en la siguiente línea con el precio.
+  return conPrefijo;
+}
+
+/** Cuadra los ítems con el total (exacto, o corrigiendo errores típicos del OCR). */
+function cuadrarConTotal(
+  items: RawOcrItem[],
+  total: number,
+  extras: number,
+): { items: RawOcrItem[]; reconciled: boolean } {
+  if (items.length === 0) return { items: [], reconciled: true };
+  const objetivoCents = Math.round((total - extras) * 100);
+  if (sumaCents(items) === objetivoCents) return { items, reconciled: true };
+  const arreglados = reconciliar(items, objetivoCents);
+  if (arreglados) return { items: arreglados, reconciled: true };
+  return { items, reconciled: false };
+}
+
 /**
  * Extrae ítems de las líneas de detalle con soporte para descripciones
- * partidas en múltiples líneas (tanto cuando el precio está en la 1ra como en la 2da fila)
- * y filtrado riguroso de metadatos administrativos.
+ * partidas en múltiples líneas y filtrado riguroso de metadatos administrativos.
  */
 function extraerItems(
   lineas: string[],
@@ -150,94 +220,43 @@ function extraerItems(
   const items: RawOcrItem[] = [];
   let pendingPrefix = '';
 
-  for (let i = 0; i < lineas.length; i++) {
-    const linea = lineas[i];
-    const tieneMonto = numeros(linea).length > 0;
-    if (tieneMonto && (ES_TOTAL.test(linea) || ES_SUBTOTAL.test(linea))) break;
-    if (ES_TAX.test(linea) || ES_TIP.test(linea) || ES_DESCUENTO.test(linea)) continue;
-    if (CONTIENE_METADATO.test(linea) || ES_FECHA_O_HORA.test(linea) || esCabeceraTabla(linea)) {
+  for (const linea of lineas) {
+    if (esLineaDeCorte(linea)) break;
+    if (esLineaDeExtras(linea)) continue;
+    if (esLineaAdministrativa(linea)) {
       pendingPrefix = '';
       continue;
     }
-
-    // Si la línea actual es por sí sola un ítem válido, cualquier pendingPrefix
-    // anterior era un encabezado/nombre de local y se descarta.
-    const itemSolo = parsearLineaItem(linea);
-    if (itemSolo) {
-      items.push(itemSolo);
-      pendingPrefix = '';
-      continue;
-    }
-
-    const lineaConPrefix = pendingPrefix ? `${pendingPrefix} ${linea}` : linea;
-    const item = parsearLineaItem(lineaConPrefix);
-
-    if (item) {
-      items.push(item);
-      pendingPrefix = '';
-    } else {
-      const lineaTienePrecio = tienePrecio(linea);
-      const iniciaNuevo = esInicioDeNuevoItem(linea);
-
-      // Reconstrucción de ítems multilínea:
-      // Caso 1: La fila siguiente es continuación de la descripción del ítem anterior
-      // (el precio apareció en la primera fila, ej. "1 Pollo a la brasa 65.00" seguido de "fritas y ensalada")
-      if (!lineaTienePrecio && !iniciaNuevo && items.length > 0) {
-        const descCont = limpiarDescripcion(linea);
-        if (descCont.length >= 2) {
-          items[items.length - 1].description = limpiarDescripcion(
-            `${items[items.length - 1].description} ${descCont}`,
-          );
-          continue;
-        }
-      }
-
-      // Caso 2: Es el título que continúa en la siguiente línea con el precio
-      if (!lineaTienePrecio) {
-        pendingPrefix = pendingPrefix ? `${pendingPrefix} ${linea}` : linea;
-      }
-    }
+    pendingPrefix = procesarLineaDetalle(linea, items, pendingPrefix);
   }
 
-  if (items.length === 0) return { items: [], reconciled: true };
-  const objetivoCents = Math.round((total - extras) * 100);
-  if (sumaCents(items) === objetivoCents) return { items, reconciled: true };
-  const arreglados = reconciliar(items, objetivoCents);
-  if (arreglados) return { items: arreglados, reconciled: true };
-  return { items, reconciled: false };
+  return cuadrarConTotal(items, total, extras);
 }
+
+/**
+ * Estrategias de formato de línea, en orden de prioridad (pipe → cantidad → sin cantidad).
+ * Se crean tras declarar `armarItem` (function declaration, hoisted).
+ */
+const ESTRATEGIAS_LINEA = crearEstrategiasLinea((qty, cuerpo) => armarItem(qty, cuerpo));
 
 function parsearLineaItem(linea: string): RawOcrItem | null {
   const l = linea.trim();
-  if (!l || CONTIENE_METADATO.test(l) || ES_FECHA_O_HORA.test(l) || esCabeceraTabla(l)) return null;
-
-  // 1) Formato con pipe (columnas): "<=. (2) | Desc ... 18.00 36.00"
-  const conPipe = l.match(/^(?:.*?[(\[])?(\d{1,3})[)\]]?\s*[|]\s*(.+)$/);
-  if (conPipe) {
-    const qty = Number(conPipe[1]);
-    const cuerpo = conPipe[2].trim();
-    const item = armarItem(qty, cuerpo);
+  if (!l || esLineaAdministrativa(l)) return null;
+  for (const estrategia of ESTRATEGIAS_LINEA) {
+    const item = estrategia.intentar(l);
     if (item) return item;
   }
-
-  // 2) Formato estándar sin pipe: "2 Ceviche Mixto 45.00" o "2x Cerveza 12.00" o "(1) Cafe 8.00"
-  const conQtyInicio = l.match(/^(?:[(\[])?(\d{1,3})[)\]]?\s*(?:[xX*]\s*|\s+)(.+)$/);
-  if (conQtyInicio) {
-    const qty = Number(conQtyInicio[1]);
-    const cuerpo = conQtyInicio[2].trim();
-    const item = armarItem(qty, cuerpo);
-    if (item) return item;
-  }
-
-  // 3) Sin cantidad explícita (asume cantidad = 1):
-  // Debe contener un formato claro de precio decimal (ej. 45.00) o símbolo de moneda para evitar números de calle
-  const tienePrecioDecimalOMoneda = /(?:[sS$€£]\s*\/?\.?\s*\d|\d+[.,]\d{2}(?!\d))/.test(l);
-  if (tienePrecioDecimalOMoneda) {
-    const itemSinQty = armarItem(1, l);
-    if (itemSinQty) return itemSinQty;
-  }
-
   return null;
+}
+
+/** Deduce el precio unitario a partir de la cantidad y los dos últimos montos de la línea. */
+function precioUnitario(qty: number, ns: number[]): number {
+  const b = ns[ns.length - 1];
+  if (ns.length < 2) return b;
+  const a = ns[ns.length - 2];
+  if (Math.abs(a * qty - b) <= 0.011) return a;
+  if (Math.abs(b * qty - a) <= 0.011) return b;
+  return qty === 1 ? a : b / qty;
 }
 
 /** Arma un ítem calculando precio unitario y extrayendo descripción limpia. */
@@ -245,15 +264,7 @@ function armarItem(qty: number, descRaw: string): RawOcrItem | null {
   if (!Number.isInteger(qty) || qty < 1 || qty > 999) return null;
   const ns = numeros(descRaw);
   if (ns.length < 1) return null;
-  let unit = ns[ns.length - 1];
-  if (ns.length >= 2) {
-    const a = ns[ns.length - 2];
-    const b = ns[ns.length - 1];
-    if (Math.abs(a * qty - b) <= 0.011) unit = a;
-    else if (Math.abs(b * qty - a) <= 0.011) unit = b;
-    else if (qty === 1) unit = a;
-    else unit = b / qty;
-  }
+  const unit = precioUnitario(qty, ns);
   if (!(unit > 0) || unit > 10_000) return null;
   const desc = limpiarDescripcion(textoDescripcion(descRaw));
   if (desc.replace(/[^\p{L}]/gu, '').length < 2) return null;
@@ -263,6 +274,45 @@ function armarItem(qty: number, descRaw: string): RawOcrItem | null {
 function ultimoMontoDe(linea: string): number | null {
   const ns = numeros(linea);
   return ns.length > 0 ? ns[ns.length - 1] : null;
+}
+
+type CampoMonto = 'total' | 'tax' | 'tip' | 'discount';
+
+/**
+ * Tabla de reglas (orden = prioridad): qué regex identifica cada monto de cabecera y qué
+ * valores acepta. Reemplaza la cascada de `if` de `parseRecetaTexto`.
+ */
+const REGLAS_MONTO: { regex: RegExp; campo: CampoMonto; valido: (v: number) => boolean }[] = [
+  { regex: ES_TOTAL, campo: 'total', valido: (v) => v > 0 },
+  { regex: ES_TAX, campo: 'tax', valido: (v) => v >= 0 },
+  { regex: ES_TIP, campo: 'tip', valido: (v) => v >= 0 },
+  { regex: ES_DESCUENTO, campo: 'discount', valido: (v) => v >= 0 },
+];
+
+/** Recorre las líneas y detecta total, impuesto, propina y descuento (gana la última aparición). */
+function extraerMontosCabecera(lineas: string[]): Record<CampoMonto, number | null> {
+  const montos: Record<CampoMonto, number | null> = { total: null, tax: null, tip: null, discount: null };
+  for (const linea of lineas) {
+    if (ES_SUBTOTAL.test(linea)) continue;
+    const regla = REGLAS_MONTO.find((r) => r.regex.test(linea));
+    if (!regla) continue;
+    const v = ultimoMontoDe(linea);
+    if (v !== null && regla.valido(v)) montos[regla.campo] = v;
+  }
+  return montos;
+}
+
+/** Nombre del local: primera línea con letras, sin dígitos ni metadatos. */
+function extraerDescripcion(lineas: string[]): string | null {
+  return (
+    lineas
+      .find((l) => /[A-Za-zÁÉÍÓÚÑ]{3}/.test(l) && !ES_RUIDO.test(l) && !/\d/.test(l))
+      ?.replace(/[^\p{L}\p{N} .,&°-]/gu, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/^[\s.,\-=|]+|[\s.,\-=|]+$/g, '')
+      .trim()
+      .slice(0, 200) || null
+  );
 }
 
 /**
@@ -278,44 +328,14 @@ export function parseRecetaTexto(text: string): RawOcrPayload {
     throw validation('el OCR no devolvió texto legible del comprobante');
   }
 
-  let total: number | null = null;
-  let tax = 0;
-  let tip = 0;
-  let discount = 0;
-  for (const linea of lineas) {
-    if (ES_SUBTOTAL.test(linea)) continue;
-    if (ES_TOTAL.test(linea)) {
-      const v = ultimoMontoDe(linea);
-      if (v !== null && v > 0) total = v;
-      continue;
-    }
-    if (ES_TAX.test(linea)) {
-      const v = ultimoMontoDe(linea);
-      if (v !== null && v >= 0) tax = v;
-      continue;
-    }
-    if (ES_TIP.test(linea)) {
-      const v = ultimoMontoDe(linea);
-      if (v !== null && v >= 0) tip = v;
-      continue;
-    }
-    if (ES_DESCUENTO.test(linea)) {
-      const v = ultimoMontoDe(linea);
-      if (v !== null && v >= 0) discount = v;
-    }
-  }
-  if (total === null) {
+  const montos = extraerMontosCabecera(lineas);
+  if (montos.total === null) {
     throw validation('no se pudo detectar el total en el comprobante');
   }
-
-  const description =
-    lineas
-      .find((l) => /[A-Za-zÁÉÍÓÚÑ]{3}/.test(l) && !ES_RUIDO.test(l) && !/\d/.test(l))
-      ?.replace(/[^\p{L}\p{N} .,&°-]/gu, ' ')
-      .replace(/\s{2,}/g, ' ')
-      .replace(/^[\s.,\-=|]+|[\s.,\-=|]+$/g, '')
-      .trim()
-      .slice(0, 200) || null;
+  const total = montos.total;
+  const tax = montos.tax ?? 0;
+  const tip = montos.tip ?? 0;
+  const discount = montos.discount ?? 0;
 
   const extrasCents = Math.round((tax + tip - discount) * 100);
   const { items, reconciled } = extraerItems(lineas, total, extrasCents / 100);
@@ -324,7 +344,7 @@ export function parseRecetaTexto(text: string): RawOcrPayload {
     tax,
     tip,
     discount,
-    description,
+    description: extraerDescripcion(lineas),
     items,
     ...(items.length > 0 && !reconciled ? { bestEffort: true } : {}),
   };
