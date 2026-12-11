@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090e18">
+  <title>SplitVision | Evolución de software, CI/CD y MLOps</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090e18;
+      --panel: #111a29;
+      --panel-2: #172338;
+      --line: #2a3950;
+      --text: #f3f6fb;
+      --muted: #a9b7cb;
+      --cyan: #66e3d2;
+      --blue: #82aaff;
+      --amber: #ffce75;
+      --rose: #ff8f9b;
+      --green: #9ce6a8;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { width: 100%; min-height: 100%; margin: 0; }
+
+    body {
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background:
+        radial-gradient(ellipse at 15% 10%, #14243c 0, transparent 40%),
+        radial-gradient(ellipse at 90% 85%, #102b30 0, transparent 34%),
+        var(--bg);
+      color: var(--text);
+      font: 16px/1.48 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    }
+
+    button { font: inherit; }
+
+    .deck {
+      width: min(1200px, 96vw, calc((100vh - 100px) * 16 / 9));
+      aspect-ratio: 16 / 9;
+      min-height: 520px;
+      max-height: calc(100vh - 82px);
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(17, 26, 41, .98), rgba(11, 17, 28, .98));
+      box-shadow: 0 28px 90px #0008;
+    }
+
+    .slide {
+      display: none;
+      height: 100%;
+      overflow: auto;
+      padding: clamp(26px, 4.5vw, 64px);
+      padding-bottom: 82px;
+      scrollbar-color: var(--line) transparent;
+    }
+
+    .slide.active { display: flex; flex-direction: column; }
+
+    .eyebrow {
+      margin: 0 0 14px;
+      color: var(--cyan);
+      font-size: .78rem;
+      font-weight: 750;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { max-width: 900px; margin-bottom: 20px; font-size: clamp(2.3rem, 5vw, 4.5rem); line-height: 1.04; letter-spacing: -.045em; }
+    h2 { margin-bottom: 22px; font-size: clamp(1.7rem, 3.2vw, 2.8rem); line-height: 1.12; letter-spacing: -.03em; }
+    h3 { margin-bottom: 9px; font-size: 1.04rem; }
+    p { color: var(--muted); }
+    strong { color: var(--text); }
+    code, .mono { font-family: Consolas, "Courier New", monospace; }
+    code { color: #b7d4ff; font-size: .92em; }
+
+    .lead { max-width: 800px; color: #d3deec; font-size: clamp(1.1rem, 2vw, 1.45rem); }
+    .subtle { color: var(--muted); }
+    .accent { color: var(--cyan); }
+    .warning { color: var(--amber); }
+    .good { color: var(--green); }
+    .bad { color: var(--rose); }
+
+    .title-slide { justify-content: center; }
+    .title-slide h1 span { color: var(--cyan); }
+    .title-meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+    .pill, .tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #101a2a;
+      color: #dce7f5;
+      font-size: .82rem;
+    }
+
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .card {
+      min-width: 0;
+      padding: 17px 19px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: linear-gradient(145deg, #172338d9, #101827d9);
+    }
+    .card p:last-child, .card ul:last-child { margin-bottom: 0; }
+    .card p, li { color: var(--muted); }
+    ul { margin: 8px 0 0; padding-left: 1.15rem; }
+    li { margin: 5px 0; }
+
+    .architecture {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin: 10px 0 18px;
+    }
+    .architecture div, .step {
+      padding: 13px 10px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #101a2a;
+      text-align: center;
+    }
+    .architecture b { display: block; color: var(--text); }
+    .architecture span { display: block; margin-top: 4px; color: var(--muted); font-size: .8rem; }
+
+    .pipeline { display: flex; align-items: stretch; gap: 7px; margin: 14px 0 20px; }
+    .pipeline .step { flex: 1; display: grid; align-content: center; font-size: .88rem; }
+    .arrow { align-self: center; color: var(--cyan); font-weight: 800; }
+
+    .status {
+      display: inline-flex;
+      margin-bottom: 8px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: #1c3a31;
+      color: var(--green);
+      font-size: .72rem;
+      font-weight: 800;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+    .status.partial { background: #3c311b; color: var(--amber); }
+    .status.future { background: #38252d; color: #ffb1ba; }
+
+    .source {
+      margin-top: auto;
+      padding-top: 14px;
+      color: #8697ad;
+      font-size: .76rem;
+      overflow-wrap: anywhere;
+    }
+    .source a { color: #a9c8ff; text-decoration: none; }
+    .source a:hover { text-decoration: underline; }
+
+    .slide[aria-labelledby="slide-11"], .slide[aria-labelledby="slide-12"] { padding-top: 24px; padding-bottom: 62px; }
+    .slide[aria-labelledby="slide-11"] h2, .slide[aria-labelledby="slide-12"] h2 { margin-bottom: 14px; }
+    .slide[aria-labelledby="slide-11"] th, .slide[aria-labelledby="slide-11"] td,
+    .slide[aria-labelledby="slide-12"] th, .slide[aria-labelledby="slide-12"] td { padding: 6px 9px; }
+    .slide[aria-labelledby="slide-11"] .source, .slide[aria-labelledby="slide-12"] .source { padding-top: 8px; font-size: .72rem; }
+
+    .callout {
+      margin: 12px 0;
+      padding: 14px 17px;
+      border-left: 3px solid var(--cyan);
+      border-radius: 0 10px 10px 0;
+      background: #13232c;
+      color: #dce8f1;
+    }
+
+    .table-wrap { overflow: visible; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 14px; }
+    table { width: 100%; border-collapse: collapse; min-width: 0; table-layout: fixed; font-size: .86rem; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    th { background: #172338; color: #e7eef9; font-size: .83rem; }
+    td { color: var(--muted); }
+    tr:last-child td { border-bottom: 0; }
+
+    .controls {
+      position: absolute;
+      z-index: 3;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 22px;
+      border-top: 1px solid #ffffff12;
+      background: #0b1220ed;
+      backdrop-filter: blur(12px);
+    }
+    .controls button {
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #172338;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .controls button:hover:not(:disabled) { border-color: var(--cyan); }
+    .controls button:disabled { opacity: .4; cursor: default; }
+    .counter { min-width: 85px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+    .progress { height: 3px; position: absolute; z-index: 4; top: 0; left: 0; background: var(--cyan); transition: width .2s ease; }
+    .help { color: #8292a8; font-size: .78rem; }
+
+    body:fullscreen, body:-webkit-full-screen { padding: 0; }
+    body:fullscreen .deck, body:-webkit-full-screen .deck { width: 100vw; height: 100vh; max-height: none; min-height: 0; border: 0; border-radius: 0; }
+
+    @media (max-width: 760px) {
+      body { display: block; padding: 0; }
+      .deck { width: 100%; height: 100dvh; max-height: none; min-height: 0; aspect-ratio: auto; border: 0; border-radius: 0; }
+      .slide { padding: 28px 22px 84px; }
+      .grid, .grid.three { grid-template-columns: 1fr; }
+      .architecture { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .pipeline { flex-direction: column; }
+      .arrow { transform: rotate(90deg); }
+      .help { display: none; }
+    }
+
+    @media print {
+      @page { size: 13.333in 7.5in; margin: 0; }
+      body { display: block; padding: 0; background: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .deck { width: 100%; height: auto; max-height: none; min-height: 0; overflow: visible; border: 0; border-radius: 0; box-shadow: none; }
+      .slide, .slide.active { display: flex !important; height: 7.5in; overflow: hidden; page-break-after: always; break-after: page; padding: .55in .7in; }
+      .slide:last-of-type { page-break-after: auto; break-after: auto; }
+      .controls, .progress { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="deck" aria-label="Presentación SplitVision">
+    <div class="progress" id="progress"></div>
+
+    <section class="slide active title-slide" aria-labelledby="slide-title">
+      <p class="eyebrow">Evolución de software · Sesiones 14 y 15</p>
+      <h1 id="slide-title">De código a producto confiable:<br><span>CI/CD, evolución y MLOps</span></h1>
+      <p class="lead">Qué conceptos de las sesiones están reflejados en SplitVision, cómo se ven en el código y qué queda como oportunidad.</p>
+      <div class="title-meta">
+        <span class="pill">Proyecto: SplitVision</span>
+        <span class="pill">API NestJS · React · PostgreSQL</span>
+        <span class="pill">OCR de comprobantes</span>
+      </div>
+      <p class="source">Presentación contrastada con el repositorio y los temas de los PDFs de Sesión 14 y Sesión 15.</p>
+    </section>
+
+    <section class="slide" aria-labelledby="slide-2">
+      <p class="eyebrow">01 · Punto de partida</p>
+      <h2 id="slide-2">¿Qué sistema estamos evolucionando?</h2>
+      <p class="lead">SplitVision permite dividir gastos a partir de comprobantes; combina una API, procesamiento OCR asíncrono y una interfaz web.</p>
+      <div class="architecture">
+        <div><b>Frontend</b><span>React · TypeScript · Vite</span></div>
+        <div><b>API</b><span>NestJS · REST · TypeScript</span></div>
+        <div><b>Datos y trabajos</b><span>PostgreSQL · worker OCR</span></div>
+        <div><b>Despliegue reproducible</b><span>Docker · Compose</span></div>
+      </div>
+      <div class="grid">
+        <article class="card"><h3>Flujo de valor</h3><p>Foto del recibo → extracción de datos → revisión y reparto → deudas y pagos.</p></article>
+        <article class="card"><h3>Lectura importante</h3><p>El proyecto usa OCR, pero eso no significa que incluya un ciclo propio de entrenamiento y gestión de modelos de ML.</p></article>
+      </div>
+      <p class="source">Evidencia: <a href="README.md">README.md</a> · <a href="src/app.module.ts">src/app.module.ts</a> · <a href="docker-compose.yml">docker-compose.yml</a></p>
+    </section>
+
+    <section class="slide" aria-labelledby="slide-3">
+      <p class="eyebrow">02 · Sesión 14: motor de evolución</p>
+      <h2 id="slide-3">La calidad se verifica en cada cambio</h2>
+      <p class="lead">En un push o pull request a <code>develop</code> o <code>main</code>, GitHub Actions ejecuta controles antes de construir la imagen.</p>
+      <div class="grid three">
+        <article class="card"><span class="status">Implementado</span><h3>Build y pruebas</h3><p>Typecheck, compilación backend/frontend, pruebas backend con cobertura y pruebas frontend.</p></article>
+        <article class="card"><span class="status">Implementado</span><h3>Quality gates</h3><p>Gate de cobertura; análisis SonarCloud/SAST condicionado a su configuración.</p></article>
+        <article class="card"><span class="status">Implementado</span><h3>Seguridad y artefacto</h3><p><code>npm audit</code> para dependencias de producción y construcción Docker.</p></article>
+      </div>
+      <div class="callout"><strong>Fail-fast:</strong> las dependencias entre jobs ordenan el pipeline; si una etapa requerida falla, las etapas posteriores no avanzan. La documentación propone Trunk-Based Development: <code>develop</code> como tronco y ramas cortas integradas por PR.</div>
+      <p class="source">Evidencia: <a href=".github/workflows/ci.yml">.github/workflows/ci.yml</a> · <a href="package.json">package.json</a></p>
+    </section>
+
+    <section class="slide" aria-labelledby="slide-4">
+      <p class="eyebrow">03 · Pipeline real</p>
+      <h2 id="slide-4">Del commit al artefacto</h2>
+      <div class="pipeline" aria-label="Etapas del pipeline">
+        <div class="step"><strong>1–2</strong><br>Build + pruebas<br><code>coverage gate</code></div><span class="arrow">→</span>
+        <div class="step"><strong>3</strong><br>SonarCloud<br>SAST / quality gate</div><span class="arrow">→</span>
+        <div class="step"><strong>4</strong><br>Auditoría<br>CVEs altos</div><span class="arrow">→</span>
+        <div class="step"><strong>5</strong><br>Imagen Docker<br>GHCR en push</div>
+      </div>
+      <div class="grid">
+        <article class="card"><h3>Lo que sí hace</h3><ul><li>Corre ante <code>push</code> y <code>pull_request</code> hacia <code>develop</code>/<code>main</code>.</li><li>Construye imagen también para validar PR; la publica en GHCR al hacer push.</li><li>Usa lockfiles, runner efímero y versiones de Actions fijadas por SHA.</li></ul></article>
+        <article class="card"><h3>Matiz que debemos exponer</h3><ul><li>Si falta <code>SONAR_TOKEN</code>, Sonar avisa y omite el análisis; el quality gate no se aplica.</li><li>El workflow publica imagen, pero <strong>no despliega automáticamente</strong> a producción.</li><li>Protección de ramas y secretos se configuran en GitHub; el YAML no demuestra que estén activos.</li></ul></article>
+      </div>
+      <p class="source">Evidencia y condiciones: <a href=".github/workflows/ci.yml">.github/workflows/ci.yml</a> · <a href="docs/CI-CD.md">docs/CI-CD.md</a></p>
+    </section>
+
+    <section class="slide" aria-labelledby="slide-5">
+      <p class="eyebrow">04 · Pruebas y guardas de cambio</p>
+      <h2 id="slide-5">Refactorizar sin perder comportamiento</h2>
+      <div class="grid">
+        <article class="card"><span class="status">Implementado</span><h3>Pruebas de caracterización</h3><p>Los casos del parser OCR capturan respuestas anteriores al refactor y preservan el comportamiento observable —incluidos defectos conocidos— para no mezclarlos con correcciones funcionales.</p></article>
+        <article class="card"><span class="status">Implementado</span><h3>Pruebas basadas en propiedades</h3><p><code>fast-check</code> comprueba invariantes como suma exacta al repartir dinero y determinismo para entradas repetidas.</p></article>
+        <article class="card"><span class="status">Implementado</span><h3>Gate de cobertura</h3><p>Compara líneas, sentencias, funciones y ramas contra <code>coverage-baseline.json</code>; rechaza caídas desde el umbral configurado.</p></article>
+        <article class="card"><span class="status partial">Parcial</span><h3>Cobertura de calidad</h3><p>La cobertura medida por CI es del backend; la documentación indica que no mide cobertura del frontend. Aunque existe <code>lint:complexity</code>, el workflow no lo ejecuta.</p></article>
+      </div>
+      <p class="source">Evidencia: <a href="test/caracterizacion-recibo.test.ts">test/caracterizacion-recibo.test.ts</a> · <a href="test/properties.test.ts">test/properties.test.ts</a> · <a href="scripts/coverage-gate.mjs">scripts/coverage-gate.mjs</a> · <a href="docs/CI-CD.md">docs/CI-CD.md</a></p>
+    </section>
+
+    <section class="slide" aria-labelledby="slide-6">
+      <p class="eyebrow">05 · Reproducibilidad y entrega</p>
+      <h2 id="slide-6">Contenedores sí; despliegue continuo, todavía no</h2>
+      <div class="grid">
+        <article class="card"><span class="status">Implementado</span><h3>Entorno reproducible</h3><ul><li>Dockerfile multi-stage para compilar y ejecutar con dependencias de producción.</li><li>Proceso ejecutado como usuario no-root.</li><li>Compose levanta PostgreSQL, API y worker; imágenes y datos persisten en volúmenes.</li></ul></article>
+        <article class="card"><span class="status partial">Parcial</span><h3>Entrega vs. despliegue</h3><p>CI construye y publica una imagen etiquetada en GHCR. No se encontró un job de despliegue o promoción a un entorno productivo; por eso hablamos de CI y entrega de artefacto, no de CD completo.</p></article>
+      </div>
+      <div class="callout">La idea de la sesión es que cualquier cambio sea comprobable desde un entorno limpio; el Dockerfile, Compose y lockfiles acercan el proyecto a esa meta.</div>
+      <p class="source">Evidencia: <a href="Dockerfile">Dockerfile</a> · <a href="docker-compose.yml">docker-compose.yml</a> · <a href=".github/workflows/ci.yml">.github/workflows/ci.yml</a></p>
+    </section>
+
+    <section class="slide" aria-labelledby="slide-7">
+      <p class="eyebrow">06 · Sesión 15: arqueología de código</p>
+      <h2 id="slide-7">Recuperar el diseño a partir de evidencia</h2>
+      <p class="lead">La arquitectura se entiende siguiendo el flujo entre documentación, módulos, migraciones y pruebas; no solo leyendo un archivo aislado.</p>
+      <div class="grid three">
+        <article class="card"><h3>Mapa</h3><p><code>README.md</code> describe capas, tecnologías y flujo funcional.</p></article>
+        <article class="card"><h3>Historia estructural</h3><p><code>migrations/*.sql</code> muestra cómo evolucionó el esquema de datos.</p></article>
+        <article class="card"><h3>Contratos observables</h3><p>Controladores y pruebas E2E revelan rutas, reglas y comportamientos esperados.</p></article>
+      </div>
+      <div class="callout"><strong>Aplicación práctica:</strong> tests de caracterización, extracción de funciones y estrategias en el parser ayudan a cambiar la estructura sin alterar el contrato que ya consumen usuarios y módulos. La deuda técnica documenta ejemplos como separar la creación de pagos y las estrategias de lectura de líneas.</div>
+      <p class="source">Evidencia: <a href="README.md">README.md</a> · <a href="migrations/">migrations/</a> · <a href="test/api.test.ts">test/api.test.ts</a> · <a href="test/caracterizacion-recibo.test.ts">test/caracterizacion-recibo.test.ts</a> · <a href="src/modules/pagos/creacion-pago.ts">src/modules/pagos/creacion-pago.ts</a> · <a href="src/modules/ocr/estrategias-linea.ts">src/modules/ocr/estrategias-linea.ts</a> · <a href="docs/DEUDA-TECNICA-S12.md">docs/DEUDA-TECNICA-S12.md</a></p>
+    </section>
+
+    <section class="slide" aria-labelledby="slide-8">
+      <p class="eyebrow">07 · OCR y límites de MLOps</p>
+      <h2 id="slide-8">Hay procesamiento inteligente; no un ciclo MLOps propio</h2>
+      <div class="grid">
+        <article class="card"><span class="status">Implementado</span><h3>Pipeline OCR de producto</h3><p>El comprobante se procesa de forma asíncrona; se valida y normaliza la respuesta antes de guardar montos e ítems. Se puede usar Tesseract local o un proveedor HTTP, con cliente fake para pruebas.</p></article>
+        <article class="card"><span class="status future">No evidenciado</span><h3>Gestión del modelo/datos</h3><p>No se encontró entrenamiento de modelos, versionado de datasets, registro de modelos con MLflow, pipeline de evaluación ni control de data drift/concept drift.</p></article>
+      </div>
+      <div class="callout"><strong>Conclusión:</strong> consumir OCR preexistente no equivale a desarrollar, versionar y desplegar modelos propios. MLOps sería una extensión futura si el equipo decide entrenar o adaptar un modelo.</div>
+      <p class="source">Evidencia: <a href="src/modules/ocr/ocr.client.ts">src/modules/ocr/ocr.client.ts</a> · <a href="src/modules/ocr/ocr.worker.ts">src/modules/ocr/ocr.worker.ts</a> · dependencias en <a href="package.json">package.json</a></p>
+    </section>
+
+    <section class="slide" aria-labelledby="slide-9">
+      <p class="eyebrow">08 · Resiliencia del procesamiento</p>
+      <h2 id="slide-9">Diseño robusto alrededor del OCR</h2>
+      <div class="pipeline">
+        <div class="step">Cola PostgreSQL<br><span class="subtle">lease + lock</span></div><span class="arrow">→</span>
+        <div class="step">Worker<br><span class="subtle">procesamiento aislado</span></div><span class="arrow">→</span>
+        <div class="step">OCR + circuit breaker<br><span class="subtle">timeout / fallback</span></div><span class="arrow">→</span>
+        <div class="step">Validación y resultado<br><span class="subtle">reintento o fallo visible</span></div>
+      </div>
+      <div class="grid">
+        <article class="card"><h3>Protecciones presentes</h3><ul><li>Leases recuperables si un worker cae mientras procesa.</li><li>Reintentos con backoff y máximo de intentos.</li><li>Circuit breaker para el servicio externo y opción de fallback local.</li><li>Respuesta OCR validada antes de afectar el reparto.</li></ul></article>
+        <article class="card"><h3>Relación con Sesión 15</h3><p>Es ingeniería de confiabilidad para un servicio que usa OCR; ayuda a operar el procesamiento, pero por sí sola no versiona ni monitoriza la calidad de un modelo ML.</p></article>
+      </div>
+      <p class="source">Evidencia: <a href="src/modules/ocr/ocr.worker.ts">src/modules/ocr/ocr.worker.ts</a> · <a href="src/modules/ocr/breaker.ts">src/modules/ocr/breaker.ts</a> · <a href="test/ocr-breaker.test.ts">test/ocr-breaker.test.ts</a></p>
+    </section>
+
+    <section class="slide" aria-labelledby="slide-10">
+      <p class="eyebrow">09 · Observabilidad operativa</p>
+      <h2 id="slide-10">Medir el servicio y rastrear una operación</h2>
+      <div class="grid three">
+        <article class="card"><span class="tag">RED</span><h3>Rate · Errors · Duration</h3><p>Conteo de solicitudes, errores HTTP y percentiles de latencia.</p></article>
+        <article class="card"><span class="tag">USE</span><h3>Uso de recursos</h3><p>Memoria del proceso, heap y handles/solicitudes activos.</p></article>
+        <article class="card"><span class="tag">Trazas</span><h3>Contexto correlacionado</h3><p>Logs con trace ID y spans recientes con estado y duración.</p></article>
+      </div>
+      <div class="callout">La API ofrece métricas Prometheus en <code>/api/admin/metrics</code> y un resumen RED en <code>/api/admin/metrics/summary</code>. El código genera el formato; no se encontró evidencia de una instalación Prometheus/Grafana ni de alertas configuradas.</div>
+      <p class="source">Evidencia: <a href="src/common/telemetry.service.ts">src/common/telemetry.service.ts</a> · <a href="src/common/correlation.ts">src/common/correlation.ts</a> · <a href="src/modules/admin/diagnostics.controller.ts">src/modules/admin/diagnostics.controller.ts</a> · <a href="test/telemetry.test.ts">test/telemetry.test.ts</a></p>
+    </section>
+
+    <section class="slide" aria-labelledby="slide-11">
+      <p class="eyebrow">10 · Mapa de implementación</p>
+      <h2 id="slide-11">Qué está implementado</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tema de las sesiones</th><th>Estado en SplitVision</th><th>Evidencia / límite</th></tr></thead>
+          <tbody>
+            <tr><td>Build, pruebas y gates</td><td class="good">Implementado</td><td>GitHub Actions, cobertura y Sonar condicionado a secrets.</td></tr>
+            <tr><td>Seguridad y artefactos</td><td class="good">Implementado</td><td>npm audit; Docker; publicación GHCR al hacer push.</td></tr>
+            <tr><td>Refactorización con regresión controlada</td><td class="good">Implementado</td><td>Caracterización, tests de propiedades y modularización.</td></tr>
+            <tr><td>Observabilidad del servicio</td><td class="good">Implementado</td><td>RED/USE, spans, logs con correlación y endpoint de métricas.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="source">Estados basados en archivos y configuración del repositorio. La diapositiva siguiente diferencia lo parcial de lo aún no implementado.</p>
+    </section>
+
+    <section class="slide" aria-labelledby="slide-12">
+      <p class="eyebrow">11 · Mapa de implementación</p>
+      <h2 id="slide-12">Qué queda parcial o es trabajo futuro</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tema de las sesiones</th><th>Estado en SplitVision</th><th>Evidencia / límite</th></tr></thead>
+          <tbody>
+            <tr><td>Entrega / despliegue continuo</td><td class="warning">Parcial</td><td>Imagen publicada; no se evidencia despliegue automático.</td></tr>
+            <tr><td>MLflow, DVC, registro de modelos, drift</td><td class="bad">No implementado</td><td>No hay ciclo de entrenamiento/gestión de ML propio.</td></tr>
+            <tr><td>IA generativa / agentes LLM</td><td class="bad">No implementado</td><td>No aparecen integración LLM ni agentes LangGraph en el código de producto inspeccionado.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="source">“No implementado” significa que no hay evidencia en el código y configuración revisados; no implica que esas ideas no puedan agregarse en el futuro.</p>
+    </section>
+
+    <section class="slide" aria-labelledby="slide-13">
+      <p class="eyebrow">12 · Cierre</p>
+      <h2 id="slide-13">La evolución también consiste en hacer visible lo que falta</h2>
+      <div class="grid">
+        <article class="card"><span class="status">Ya aporta valor</span><h3>Calidad y operación</h3><p>CI verifica cambios; las pruebas protegen reglas del dominio; Docker facilita entornos reproducibles; telemetría y resiliencia ayudan a diagnosticar fallas.</p></article>
+        <article class="card"><span class="status partial">Siguiente nivel</span><h3>Oportunidades realistas</h3><p>Hacer obligatorio Sonar mediante configuración y protección de ramas; incorporar un despliegue automatizado si existe entorno; conectar métricas a una plataforma de monitoreo.</p></article>
+        <article class="card"><span class="status future">Solo si aplica</span><h3>MLOps</h3><p>Si se entrena un modelo propio: versionar datasets y experimentos, evaluar modelos, registrar artefactos y monitorizar calidad/drift antes de promover versiones.</p></article>
+        <article class="card"><h3>Mensaje final</h3><p>SplitVision ya incorpora prácticas de evolución continua y opera un flujo OCR con tolerancia a fallos; eso es valioso sin presentarlo como un sistema MLOps que el proyecto aún no tiene.</p></article>
+      </div>
+      <p class="source">Fuentes principales: <a href="docs/CI-CD.md">docs/CI-CD.md</a> · <a href="README.md">README.md</a> · <a href=".github/workflows/ci.yml">.github/workflows/ci.yml</a> · código y pruebas citados en cada diapositiva.</p>
+    </section>
+
+    <nav class="controls" aria-label="Controles de la presentación">
+      <button type="button" id="previous" aria-label="Diapositiva anterior">← Anterior</button>
+      <span class="counter" id="counter" aria-live="polite"></span>
+      <span class="help">Usa ← → o Espacio · F para pantalla completa · P para imprimir</span>
+      <button type="button" id="fullscreen" aria-label="Alternar pantalla completa">Pantalla completa</button>
+      <button type="button" id="next" aria-label="Siguiente diapositiva">Siguiente →</button>
+    </nav>
+  </main>
+  <script>
+    (() => {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const previous = document.getElementById('previous');
+      const next = document.getElementById('next');
+      const counter = document.getElementById('counter');
+      const progress = document.getElementById('progress');
+      const fullscreen = document.getElementById('fullscreen');
+      let current = 0;
+
+      function show(index) {
+        current = Math.max(0, Math.min(index, slides.length - 1));
+        slides.forEach((slide, i) => {
+          slide.classList.toggle('active', i === current);
+          slide.setAttribute('aria-hidden', String(i !== current));
+        });
+        counter.textContent = `${current + 1} / ${slides.length}`;
+        progress.style.width = `${((current + 1) / slides.length) * 100}%`;
+        previous.disabled = current === 0;
+        next.disabled = current === slides.length - 1;
+      }
+
+      previous.addEventListener('click', () => show(current - 1));
+      next.addEventListener('click', () => show(current + 1));
+      fullscreen.addEventListener('click', async () => {
+        if (!document.fullscreenElement) await document.querySelector('.deck').requestFullscreen();
+        else await document.exitFullscreen();
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'PageDown') {
+          event.preventDefault();
+          show(current + 1);
+        } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+          event.preventDefault();
+          show(current - 1);
+        } else if (event.key.toLowerCase() === 'f') {
+          fullscreen.click();
+        } else if (event.key.toLowerCase() === 'p') {
+          window.print();
+        } else if (event.key === 'Home') {
+          show(0);
+        } else if (event.key === 'End') {
+          show(slides.length - 1);
+        }
+      });
+      show(0);
+    })();
+  </script>
+</body>
+</html>
