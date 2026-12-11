@@ -23,7 +23,7 @@
 
     * { box-sizing: border-box; }
 
-    html, body { width: 100%; min-height: 100%; margin: 0; }
+    html, body { width: 100%; height: 100%; margin: 0; }
 
     body {
       display: grid;
@@ -40,10 +40,8 @@
     button { font: inherit; }
 
     .deck {
-      width: min(1200px, 96vw, calc((100vh - 100px) * 16 / 9));
+      width: min(1200px, calc(100vw - 36px), calc((100vh - 36px) * 16 / 9));
       aspect-ratio: 16 / 9;
-      min-height: 520px;
-      max-height: calc(100vh - 82px);
       position: relative;
       overflow: hidden;
       border: 1px solid var(--line);
@@ -212,18 +210,45 @@
     .progress { height: 3px; position: absolute; z-index: 4; top: 0; left: 0; background: var(--cyan); transition: width .2s ease; }
     .help { color: #8292a8; font-size: .78rem; }
 
-    body:fullscreen, body:-webkit-full-screen { padding: 0; }
-    body:fullscreen .deck, body:-webkit-full-screen .deck { width: 100vw; height: 100vh; max-height: none; min-height: 0; border: 0; border-radius: 0; }
+    .deck:fullscreen, .deck:-webkit-full-screen {
+      width: 100vw;
+      height: 100vh;
+      max-height: none;
+      min-height: 0;
+      aspect-ratio: auto;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .deck:fullscreen .slide.active, .deck:-webkit-full-screen .slide.active {
+      justify-content: space-evenly;
+      gap: clamp(10px, 1.8vh, 22px);
+      padding: clamp(30px, 5vh, 72px) clamp(32px, 5vw, 96px) 88px;
+    }
+    .deck:fullscreen .slide .source, .deck:-webkit-full-screen .slide .source {
+      margin-top: 0;
+      padding-top: 0;
+    }
+    .deck:fullscreen .title-slide, .deck:-webkit-full-screen .title-slide {
+      justify-content: center;
+      gap: clamp(12px, 2.5vh, 28px);
+    }
+    .deck:fullscreen .title-slide .title-meta, .deck:-webkit-full-screen .title-slide .title-meta {
+      margin-top: 0;
+    }
 
     @media (max-width: 760px) {
       body { display: block; padding: 0; }
-      .deck { width: 100%; height: 100dvh; max-height: none; min-height: 0; aspect-ratio: auto; border: 0; border-radius: 0; }
+      .deck { width: 100%; height: 100vh; height: 100dvh; aspect-ratio: auto; border: 0; border-radius: 0; }
       .slide { padding: 28px 22px 84px; }
       .grid, .grid.three { grid-template-columns: 1fr; }
       .architecture { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .pipeline { flex-direction: column; }
       .arrow { transform: rotate(90deg); }
       .help { display: none; }
+      .controls { gap: 7px; padding: 10px 12px; }
+      .controls button { padding: 8px 9px; font-size: .88rem; }
+      .counter { min-width: 64px; font-size: .9rem; }
     }
 
     @media print {
@@ -371,51 +396,6 @@
       </div>
       <div class="callout">La API ofrece métricas Prometheus en <code>/api/admin/metrics</code> y un resumen RED en <code>/api/admin/metrics/summary</code>. El código genera el formato; no se encontró evidencia de una instalación Prometheus/Grafana ni de alertas configuradas.</div>
       <p class="source">Evidencia: <a href="src/common/telemetry.service.ts">src/common/telemetry.service.ts</a> · <a href="src/common/correlation.ts">src/common/correlation.ts</a> · <a href="src/modules/admin/diagnostics.controller.ts">src/modules/admin/diagnostics.controller.ts</a> · <a href="test/telemetry.test.ts">test/telemetry.test.ts</a></p>
-    </section>
-
-    <section class="slide" aria-labelledby="slide-11">
-      <p class="eyebrow">10 · Mapa de implementación</p>
-      <h2 id="slide-11">Qué está implementado</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Tema de las sesiones</th><th>Estado en SplitVision</th><th>Evidencia / límite</th></tr></thead>
-          <tbody>
-            <tr><td>Build, pruebas y gates</td><td class="good">Implementado</td><td>GitHub Actions, cobertura y Sonar condicionado a secrets.</td></tr>
-            <tr><td>Seguridad y artefactos</td><td class="good">Implementado</td><td>npm audit; Docker; publicación GHCR al hacer push.</td></tr>
-            <tr><td>Refactorización con regresión controlada</td><td class="good">Implementado</td><td>Caracterización, tests de propiedades y modularización.</td></tr>
-            <tr><td>Observabilidad del servicio</td><td class="good">Implementado</td><td>RED/USE, spans, logs con correlación y endpoint de métricas.</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="source">Estados basados en archivos y configuración del repositorio. La diapositiva siguiente diferencia lo parcial de lo aún no implementado.</p>
-    </section>
-
-    <section class="slide" aria-labelledby="slide-12">
-      <p class="eyebrow">11 · Mapa de implementación</p>
-      <h2 id="slide-12">Qué queda parcial o es trabajo futuro</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Tema de las sesiones</th><th>Estado en SplitVision</th><th>Evidencia / límite</th></tr></thead>
-          <tbody>
-            <tr><td>Entrega / despliegue continuo</td><td class="warning">Parcial</td><td>Imagen publicada; no se evidencia despliegue automático.</td></tr>
-            <tr><td>MLflow, DVC, registro de modelos, drift</td><td class="bad">No implementado</td><td>No hay ciclo de entrenamiento/gestión de ML propio.</td></tr>
-            <tr><td>IA generativa / agentes LLM</td><td class="bad">No implementado</td><td>No aparecen integración LLM ni agentes LangGraph en el código de producto inspeccionado.</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="source">“No implementado” significa que no hay evidencia en el código y configuración revisados; no implica que esas ideas no puedan agregarse en el futuro.</p>
-    </section>
-
-    <section class="slide" aria-labelledby="slide-13">
-      <p class="eyebrow">12 · Cierre</p>
-      <h2 id="slide-13">La evolución también consiste en hacer visible lo que falta</h2>
-      <div class="grid">
-        <article class="card"><span class="status">Ya aporta valor</span><h3>Calidad y operación</h3><p>CI verifica cambios; las pruebas protegen reglas del dominio; Docker facilita entornos reproducibles; telemetría y resiliencia ayudan a diagnosticar fallas.</p></article>
-        <article class="card"><span class="status partial">Siguiente nivel</span><h3>Oportunidades realistas</h3><p>Hacer obligatorio Sonar mediante configuración y protección de ramas; incorporar un despliegue automatizado si existe entorno; conectar métricas a una plataforma de monitoreo.</p></article>
-        <article class="card"><span class="status future">Solo si aplica</span><h3>MLOps</h3><p>Si se entrena un modelo propio: versionar datasets y experimentos, evaluar modelos, registrar artefactos y monitorizar calidad/drift antes de promover versiones.</p></article>
-        <article class="card"><h3>Mensaje final</h3><p>SplitVision ya incorpora prácticas de evolución continua y opera un flujo OCR con tolerancia a fallos; eso es valioso sin presentarlo como un sistema MLOps que el proyecto aún no tiene.</p></article>
-      </div>
-      <p class="source">Fuentes principales: <a href="docs/CI-CD.md">docs/CI-CD.md</a> · <a href="README.md">README.md</a> · <a href=".github/workflows/ci.yml">.github/workflows/ci.yml</a> · código y pruebas citados en cada diapositiva.</p>
     </section>
 
     <nav class="controls" aria-label="Controles de la presentación">
