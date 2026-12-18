@@ -16,6 +16,7 @@ export interface LoginResult {
   sessionId: string;
   csrf: string;
   username: string;
+  phone?: string | null;
 }
 
 @Injectable()
@@ -197,7 +198,7 @@ export class AuthService {
       lastSeenAt: new Date(),
       expiresAt: new Date(Date.now() + hours * 3600_000),
     });
-    return { sessionId: session.id, csrf, username: user.username };
+    return { sessionId: session.id, csrf, username: user.username, phone: user.phone ?? null };
   }
 
   async getProfile(user: { id: string; username: string }): Promise<{

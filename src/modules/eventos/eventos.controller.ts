@@ -40,6 +40,11 @@ export class EventosController {
     return this.eventos.getEvent(id, user.id);
   }
 
+  @Delete('events/:id')
+  remove(@User() user: AuthUser, @Param('id') id: string) {
+    return this.eventos.deleteEvent(id, user.id);
+  }
+
   @Get('events/:id/participants')
   async participants(@User() user: AuthUser, @Param('id') id: string) {
     await this.eventos.assertParticipant(id, user.id);

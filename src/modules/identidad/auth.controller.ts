@@ -58,7 +58,7 @@ export class AuthController {
   ) {
     const result = await this.auth.register(body ?? ({} as never));
     sessionCookies(res, result.sessionId, result.csrf);
-    return { username: result.username, csrf: result.csrf };
+    return { username: result.username, csrf: result.csrf, phone: result.phone ?? null };
   }
 
   @Public()
@@ -69,7 +69,7 @@ export class AuthController {
   ) {
     const result = await this.auth.login(body?.identifier, body?.password);
     sessionCookies(res, result.sessionId, result.csrf);
-    return { username: result.username, csrf: result.csrf };
+    return { username: result.username, csrf: result.csrf, phone: result.phone ?? null };
   }
 
   @Post('logout')

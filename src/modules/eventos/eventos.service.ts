@@ -95,10 +95,23 @@ export class EventosService {
     const rows = await this.dataSource.query(
       `SELECT e.id, e.name, e.join_code, e.created_at, (e.image_path IS NOT NULL) AS has_image,
               count(ep.user_id)::int AS participants,
+              COALESCE(
+                json_agg(
+                  json_build_object(
+                    'id', u.id,
+                    'username', u.username,
+                    'displayName', COALESCE(u.display_name, u.username),
+                    'phone', u.phone
+                  )
+                  ORDER BY ep.joined_at, u.username
+                ),
+                '[]'
+              ) AS participant_details,
               COALESCE(cr.received, 0) - COALESCE(cb.paid, 0) AS net_cents
        FROM events e
        JOIN event_participants me ON me.event_id = e.id AND me.user_id = $1
        JOIN event_participants ep ON ep.event_id = e.id
+       JOIN users u ON u.id = ep.user_id
        LEFT JOIN (
          SELECT event_id, sum(amount_cents - confirmed_cents) AS received
          FROM debts WHERE creditor_id = $1 GROUP BY event_id
@@ -118,8 +131,20 @@ export class EventosService {
       createdAt: r.created_at,
       hasImage: Boolean(r.has_image),
       participants: r.participants,
+      participantDetails: r.participant_details,
       netCents: Number(r.net_cents),
     }));
+  }
+
+  async deleteEvent(eventId: string, userId: string) {
+    await this.assertParticipant(eventId, userId);
+    return withTx(this.dataSource, async (em) => {
+      await em.query(`DELETE FROM mobile_rooms WHERE id = $1`, [eventId]);
+      const deleted = await em.query(`DELETE FROM events WHERE id = $1 RETURNING id`, [eventId]);
+      if (deleted.length === 0) throw notFound('evento no encontrado');
+      await audit(em, { userId, operation: 'event.delete', resource: `event:${eventId}`, result: 'ok' });
+      return { ok: true, id: eventId };
+    });
   }
 
   async getEvent(eventId: string, userId: string) {
@@ -136,14 +161,18 @@ export class EventosService {
     return { ...rows[0], participants, invitations, createdAt: rows[0].created_at, hasImage: Boolean(rows[0].has_image) };
   }
 
-  async listParticipants(eventId: string): Promise<{ id: string; username: string }[]> {
+  async listParticipants(eventId: string): Promise<{ id: string; username: string; phone: string | null }[]> {
     const rows = await this.dataSource.query(
-      `SELECT u.id, u.username FROM event_participants ep
+      `SELECT u.id, u.username, u.phone FROM event_participants ep
        JOIN users u ON u.id = ep.user_id
        WHERE ep.event_id = $1 ORDER BY ep.joined_at, u.username`,
       [eventId],
     );
-    return rows.map((r: Record<string, unknown>) => ({ id: r.id, username: r.username }));
+    return rows.map((r: Record<string, unknown>) => ({
+      id: String(r.id),
+      username: String(r.username),
+      phone: typeof r.phone === 'string' ? r.phone : null,
+    }));
   }
 
   async listInvitations(
