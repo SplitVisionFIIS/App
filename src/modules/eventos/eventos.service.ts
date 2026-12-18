@@ -102,7 +102,7 @@ export class EventosService {
                     'username', u.username,
                     'displayName', COALESCE(u.display_name, u.username),
                     'phone', u.phone,
-                    'hasQr', (u.qr_path IS NOT NULL)
+                    'hasQr', (u.qr_image_path IS NOT NULL)
                   )
                   ORDER BY ep.joined_at, u.username
                 ),
@@ -164,7 +164,7 @@ export class EventosService {
 
   async listParticipants(eventId: string): Promise<{ id: string; username: string; phone: string | null; hasQr: boolean }[]> {
     const rows = await this.dataSource.query(
-      `SELECT u.id, u.username, u.phone, (u.qr_path IS NOT NULL) AS has_qr FROM event_participants ep
+      `SELECT u.id, u.username, u.phone, (u.qr_image_path IS NOT NULL) AS has_qr FROM event_participants ep
        JOIN users u ON u.id = ep.user_id
        WHERE ep.event_id = $1 ORDER BY ep.joined_at, u.username`,
       [eventId],
